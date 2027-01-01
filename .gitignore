@@ -1,0 +1,5 @@
+# Build leftovers
+*.o
+*.elf
+*.prx
+PARAM.SFO

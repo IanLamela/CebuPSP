@@ -1,0 +1,32 @@
+# StickWalk
+
+A pixel-art stickman walking an endless straight road, for the PSP.
+
+## Install (custom firmware, e.g. ARK-5)
+
+1. Connect the PSP by USB and open its memory stick.
+2. Copy the `PSP` folder from `StickWalk-PSP.zip` to the root of the memory
+   stick, so you have `PSP/GAME/StickWalk/EBOOT.PBP`.
+3. With the custom firmware active, start it from Game > Memory Stick.
+
+It also runs in PPSSPP: open `EBOOT.PBP`.
+
+## Controls
+
+| Button | Action |
+| --- | --- |
+| D-pad / analog left, right | Walk |
+| R or Square (hold) | Run |
+| X | Auto-walk on / off (starts on) |
+| Triangle | Music on / off |
+| START | Pause |
+| HOME | Quit |
+
+## Build
+
+Install the [PSPDEV toolchain](https://github.com/pspdev/pspdev), then run `make`.
+`make DEFS="-DSTART_TIME=0.6f"` starts at night (0 to 1 is one full day).
+
+- `src/game.c`: world, animation and drawing
+- `src/audio.c`: music and sound effects, all synthesised
+- `src/main.c`: PSP input, display, audio output and exit handling
