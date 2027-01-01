@@ -2,6 +2,10 @@
 
 A pixel-art stickman walking an endless straight road, for the PSP.
 
+![StickWalk in motion](screenshots/stickwalk.gif)
+
+More pictures are on the [front page](../README.md).
+
 ## Install (custom firmware, e.g. ARK-5)
 
 1. Connect the PSP by USB and open its memory stick.
