@@ -5,6 +5,7 @@
  * is the same when you walk back. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "game.h"
 #include "audio.h"
@@ -15,11 +16,43 @@
 #define DAY_FRAMES (120 * 60)   /* a full day lasts two minutes */
 #define WALK_SPEED 0.62f  /* pixels per frame */
 #define RUN_SPEED 1.5f
+#define GRAVITY 0.14f
+#define JUMP_SPEED 2.12f  /* 16 pixels high, about half a second */
 #define PI 3.14159265f
 
 #ifndef START_TIME
 #define START_TIME 0.0f   /* 0 day, .42 sunset, .7 night, .92 dawn */
 #endif
+
+enum { CLEAR, SUNNY, FOGGY, SNOWY, SNOWSTORM, STORM, TORNADO, NWEATHER };
+
+/* Each kind of weather is a mix of these, 0..1. The current mix eases towards
+ * the chosen one, so the weather rolls in rather than switching. */
+typedef union {
+    struct { float clouds, rays, fog, dark, white, flakes, wind, rain, funnel; };
+    float v[9];
+} Weather;
+
+static const Weather weathers[NWEATHER] = {
+    /*               clouds rays  fog   dark  white flakes wind rain funnel */
+    [CLEAR]     = {{ .66f, 0,    0,    0,    0,    0,    0,    0,   0 }},
+    [SUNNY]     = {{ 0,    1,    0,    0,    0,    0,    0,    0,   0 }},
+    [FOGGY]     = {{ 0,    0,    .9f,  0,    0,    0,    0,    0,   0 }},
+    [SNOWY]     = {{ .8f,  0,    .25f, .2f,  1,    .35f, .1f,  0,   0 }},
+    [SNOWSTORM] = {{ 0,    0,    .7f,  .3f,  1,    1,    1,    0,   0 }},
+    [STORM]     = {{ 1,    0,    .1f,  .75f, 0,    0,    .45f, 1,   0 }},
+    [TORNADO]   = {{ 1,    0,    .1f,  .7f,  0,    0,    1,    0,   1 }},
+};
+
+static struct {
+    int speed, jump; /* multipliers, 1..5 */
+    int freeze;      /* day/night cycle stopped */
+    int weather;
+    int open, row;
+    int combo, held, repeat; /* button state for opening and key repeat */
+} mod;
+
+static Weather wx;
 
 static struct {
     int64_t pos;   /* world position, 1/256 pixel */
@@ -27,7 +60,13 @@ static struct {
     float phase;   /* walk cycle, 0..1 */
     float time;    /* time of day, 0..1 */
     int facing, autowalk, paused;
-    unsigned frame;
+    unsigned frame; /* stops in the menu */
+    unsigned anim;  /* weather and sky keep moving behind the menu */
+    float height, rise; /* above the road, and upward speed */
+    int jump_wait;  /* remembers a press made just before landing */
+    float drift, fall; /* how far wind and gravity have carried snow and rain */
+    int next_bolt, flash, thunder_in;
+    uint32_t bolt_seed;
 } g;
 
 static uint16_t *fb;
@@ -45,7 +84,7 @@ static uint32_t hash(int x, uint32_t seed) {
 /* Smooth 1D noise, 0..1, with a feature every 2^shift pixels. */
 static float noise(int x, int shift, uint32_t seed) {
     int cell = x >> shift;
-    float f = (float)(x - (cell << shift)) / (float)(1 << shift);
+    float f = (float)(x - cell * (1 << shift)) / (float)(1 << shift);
     float a = (hash(cell, seed) & 1023) / 1023.0f;
     float b = (hash(cell + 1, seed) & 1023) / 1023.0f;
     f = f * f * (3 - 2 * f);
@@ -84,7 +123,7 @@ static void line(float x0, float y0, float x1, float y1, uint16_t c) {
 enum { SKY_TOP, SKY_LOW, MOUNT, SNOW, HILL, HILL_TREE, LEAF, LEAF_LIT, TRUNK,
        GRASS, GRASS_LIT, DIRT, DIRT_DARK, CLOUD, WOOD, INK, HUD, NCOL };
 
-static const uint32_t keys[3][NCOL] = {
+static const uint32_t keys[4][NCOL] = {
     /* day */
     { 0x4AA3E8, 0xC4ECF5, 0x8FB0CC, 0xF2F8FC, 0x77B59A, 0x5A9C84, 0x3C8A4A,
       0x63B255, 0x6B4A35, 0x5DB34C, 0x8FD45F, 0xC99B62, 0xA97B4B, 0xFFFFFF,
@@ -97,10 +136,15 @@ static const uint32_t keys[3][NCOL] = {
     { 0x0B1030, 0x2C3C6C, 0x28335C, 0x5C6C98, 0x1E2A4C, 0x172140, 0x16304A,
       0x21445A, 0x1C2038, 0x1F4450, 0x30606A, 0x3E4260, 0x2F3350, 0x3A4878,
       0x4A4660, 0xE8ECFF, 0xE8ECFF },
+    /* midnight */
+    { 0x04061A, 0x151F45, 0x171E40, 0x414E78, 0x111938, 0x0C1430, 0x0C2036,
+      0x153043, 0x12142A, 0x123038, 0x20484F, 0x2A2D46, 0x1E2138, 0x242F56,
+      0x343149, 0xE8ECFF, 0xE8ECFF },
 };
 
 static uint16_t pal[NCOL];
-static float sky_top[3], sky_low[3];
+static float sky_top[3], sky_low[3], murk[3]; /* murk: fog and storm cloud */
+static uint16_t fog_col, storm_col, storm_lit;
 static float night; /* 0..1, how dark it is */
 
 static uint16_t pack(float r, float gr, float b) {
@@ -115,27 +159,78 @@ static void mix(uint32_t a, uint32_t b, float f, float out[3]) {
     }
 }
 
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+static void blend(float c[3], const float to[3], float f) {
+    for (int i = 0; i < 3; i++) c[i] += (to[i] - c[i]) * f;
+}
+
+static uint16_t pack3(const float c[3]) { return pack(c[0], c[1], c[2]); }
+
+/* Tints the colours of the time of day to suit the weather. */
+static void weather_palette(float col[NCOL][3]) {
+    /* Distance decides how much fog swallows a layer. */
+    static const float depth[NCOL] = {
+        [MOUNT] = .9f, [SNOW] = .9f, [HILL] = .75f, [HILL_TREE] = .7f,
+        [LEAF] = .5f, [LEAF_LIT] = .5f, [TRUNK] = .35f, [GRASS] = .25f,
+        [GRASS_LIT] = .25f, [DIRT] = .15f, [DIRT_DARK] = .15f, [CLOUD] = .6f,
+        [WOOD] = .15f };
+    static const float snow_on[NCOL] = {
+        [MOUNT] = .6f, [HILL] = .75f, [HILL_TREE] = .3f, [LEAF] = .2f,
+        [LEAF_LIT] = .9f, [GRASS] = .85f, [GRASS_LIT] = .6f, [DIRT] = .6f,
+        [DIRT_DARK] = .4f };
+    static const float black[3] = { 0, 0, 0 }, gold[3] = { 255, 235, 120 };
+    static const float white[3] = { 255, 255, 255 };
+    float snow[3], lum = (sky_low[0] + sky_low[1] + sky_low[2]) / 3;
+
+    for (int i = 0; i < 3; i++) {
+        snow[i] = col[SNOW][i];
+        murk[i] = (lum * .7f + sky_low[i] * .3f) * (1 - .6f * wx.dark);
+        murk[i] += night * (26 + i * 13); /* moonlit, or it all goes black */
+    }
+    blend(sky_top, murk, clamp01(wx.fog + wx.dark * .9f));
+    blend(sky_low, murk, clamp01(wx.fog + wx.dark * .5f));
+    for (int c = 0; c < INK; c++) {
+        blend(col[c], snow, snow_on[c] * wx.white);
+        blend(col[c], black, wx.dark * .35f);
+        blend(col[c], murk, depth[c] * wx.fog);
+    }
+    blend(col[GRASS], gold, .12f * wx.rays * (1 - night));
+    blend(col[GRASS_LIT], gold, .25f * wx.rays * (1 - night));
+    blend(col[LEAF_LIT], gold, .2f * wx.rays * (1 - night));
+
+    float f = g.flash * .04f; /* lightning: one soft glow, not a strobe */
+    blend(sky_top, white, f);
+    blend(sky_low, white, f);
+
+    float s[3] = { murk[0], murk[1], murk[2] };
+    fog_col = pack3(murk);
+    blend(s, black, .35f);
+    storm_col = pack3(s);
+    blend(s, white, .12f + .1f * night);
+    storm_lit = pack3(s);
+}
+
 static void update_palette(void) {
     static const struct { float t; int key; } stops[] = {
         { 0, 0 }, { .32f, 0 }, { .42f, 1 }, { .52f, 2 },
-        { .82f, 2 }, { .92f, 1 }, { 1.0f, 0 }
+        { .68f, 3 }, { .82f, 2 }, { .92f, 1 }, { 1.0f, 0 }
     };
     int i = 0;
-    while (i < 5 && g.time >= stops[i + 1].t) i++;
+    while (i < 6 && g.time >= stops[i + 1].t) i++;
     float f = (g.time - stops[i].t) / (stops[i + 1].t - stops[i].t);
     int a = stops[i].key, b = stops[i + 1].key;
-    for (int c = 0; c < NCOL; c++) {
-        float o[3];
-        mix(keys[a][c], keys[b][c], f, o);
-        pal[c] = pack(o[0], o[1], o[2]);
-    }
+    float col[NCOL][3];
+    for (int c = 0; c < NCOL; c++) mix(keys[a][c], keys[b][c], f, col[c]);
     mix(keys[a][SKY_TOP], keys[b][SKY_TOP], f, sky_top);
     mix(keys[a][SKY_LOW], keys[b][SKY_LOW], f, sky_low);
-    night = (a == 2) * (1 - f) + (b == 2) * f;
+    night = (a >= 2) * (1 - f) + (b >= 2) * f;
+    weather_palette(col);
+    for (int c = 0; c < NCOL; c++) pal[c] = pack3(col[c]);
 
     /* These switch instead of fading: halfway they would match the scenery. */
     uint32_t ink = keys[night > 0.35f ? 2 : 0][INK];
-    uint32_t hud = keys[g.time > 0.37f && g.time < 0.96f ? 2 : 0][HUD];
+    uint32_t hud = keys[(g.time > 0.37f && g.time < 0.96f) || wx.dark > .4f ? 2 : 0][HUD];
     pal[INK] = pack(ink >> 16, ink >> 8 & 255, ink & 255);
     pal[HUD] = pack(hud >> 16, hud >> 8 & 255, hud & 255);
 }
@@ -165,10 +260,20 @@ static const Glyph *glyph(char c) {
         /* W */ { 5, { 17, 17, 21, 27, 17 } }, { 3, { 5, 5, 2, 5, 5 } },
         /* Y */ { 3, { 5, 5, 2, 2, 2 } }, { 3, { 7, 1, 2, 4, 7 } } };
     static const Glyph dash = { 3, { 0, 0, 7, 0, 0 } }, colon = { 1, { 0, 1, 0, 1, 0 } },
-                       space = { 3, { 0 } };
+                       dot = { 1, { 0, 0, 0, 0, 1 } },
+                       less = { 3, { 1, 2, 4, 2, 1 } }, more = { 3, { 4, 2, 1, 2, 4 } },
+                       plus = { 3, { 0, 2, 7, 2, 0 } }, space = { 3, { 0 } };
     if (c >= '0' && c <= '9') return &digits[c - '0'];
     if (c >= 'A' && c <= 'Z') return &letters[c - 'A'];
-    return c == '-' ? &dash : c == ':' ? &colon : &space;
+    switch (c) {
+    case '-': return &dash;
+    case ':': return &colon;
+    case '.': return &dot;
+    case '<': return &less;
+    case '>': return &more;
+    case '+': return &plus;
+    default: return &space;
+    }
 }
 
 static int text_width(const char *s) {
@@ -222,11 +327,12 @@ static void draw_sky(void) {
         for (int x = 0; x < VIEW_W; x++) row[x] = pat[x & 3];
     }
 
-    if (night > 0.3f) {
+    float veil = clamp01(wx.fog + wx.dark * 1.4f); /* hides sun, moon, stars */
+    if (night > 0.3f && veil < .3f) {
         uint16_t bright = pack(255, 255, 240), dim = pack(120, 135, 190);
         for (int i = 0; i < 60; i++) {
             uint32_t h = hash(i, 90);
-            int twinkle = ((g.frame >> 4) + h) % 23 == 0;
+            int twinkle = ((g.anim >> 4) + h) % 23 == 0;
             if ((h >> 20 & 15) / 16.0f < night)
                 px(h % VIEW_W, (h >> 8) % 72, (i % 3 || twinkle) ? dim : bright);
         }
@@ -238,14 +344,28 @@ static void draw_sky(void) {
         float a = day / 0.56f;
         int x = (int)(a * (VIEW_W + 30)) - 15;
         int y = 88 - (int)(sinf(a * PI) * 66);
-        disc(x, y, 9, pack(255, 226, 130));
-        disc(x, y, 7, pack(255, 246, 190));
+        float rim[3] = { 255, 226, 130 }, core[3] = { 255, 246, 190 };
+        blend(rim, sky_low, veil);
+        blend(core, sky_low, veil);
+        if (wx.rays > .1f) {
+            float len = (6 + sinf(g.anim * .05f) * 1.5f) * wx.rays;
+            for (int i = 0; i < 12; i++) {
+                float t = i * PI / 6 + g.anim * .004f, r = len * (i & 1 ? .6f : 1);
+                line(x + cosf(t) * 12, y + sinf(t) * 12, x + cosf(t) * (12 + r),
+                     y + sinf(t) * (12 + r), pack3(rim));
+            }
+        }
+        disc(x, y, 9, pack3(rim));
+        disc(x, y, 7, pack3(core));
     } else {
         float a = (day - 0.56f) / 0.44f;
         int x = (int)(a * (VIEW_W + 30)) - 15;
         int y = 84 - (int)(sinf(a * PI) * 62);
-        uint16_t crater = pack(190, 196, 220);
-        disc(x, y, 7, pack(232, 236, 250));
+        float face[3] = { 232, 236, 250 }, pit[3] = { 190, 196, 220 };
+        blend(face, sky_low, veil);
+        blend(pit, sky_low, veil);
+        uint16_t crater = pack3(pit);
+        disc(x, y, 7, pack3(face));
         disc(x - 2, y - 2, 1, crater);
         disc(x + 3, y + 1, 1, crater);
         px(x - 1, y + 4, crater);
@@ -253,10 +373,10 @@ static void draw_sky(void) {
 }
 
 static void draw_clouds(int cam) {
-    int scroll = (cam >> 4) + (int)(g.frame >> 4);
+    int scroll = (cam >> 4) + (int)(g.anim >> 4);
     for (int c = (scroll >> 6) - 1; c <= (scroll + VIEW_W) >> 6; c++) {
         uint32_t h = hash(c, 7);
-        if (h % 3 == 0) continue;
+        if (h % 100 >= wx.clouds * 100) continue;
         int x = c * 64 - scroll + (h >> 4) % 24;
         int y = 14 + (h >> 10) % 34;
         int w = 18 + (h >> 16) % 16;
@@ -352,7 +472,7 @@ static void draw_ground(int cam) {
         /* pebbles */
         rect(x, GROUND + 3 + (h >> 8) % 7, 1 + (h >> 12) % 3, 1, pal[DIRT_DARK]);
         /* flowers, glowing a little at night */
-        if ((h >> 16) % 4 == 0) {
+        if ((h >> 16) % 4 == 0 && wx.white < .5f) {
             static const uint8_t rgb[3][3] = {
                 { 255, 110, 130 }, { 255, 225, 90 }, { 245, 245, 255 } };
             const uint8_t *k = rgb[(h >> 20) % 3];
@@ -382,6 +502,109 @@ static void draw_signs(int cam) {
     }
 }
 
+/* ---- weather ---------------------------------------------------------- */
+
+static void draw_overcast(int scroll) {
+    if (wx.dark < .05f) return;
+    for (int x = 0; x < VIEW_W; x++) {
+        int w = x + scroll + (int)(g.anim >> 3);
+        int h = (int)((8 + noise(w, 5, 61) * 16 + noise(w, 3, 62) * 5) * fminf(1, wx.dark * 1.4f));
+        column(x, 0, h, storm_col);
+        column(x, h, h + 2, storm_lit);
+    }
+}
+
+static void draw_bolt(void) {
+    if (!g.flash) return;
+    uint16_t c = pack(255, 255, 225);
+    int x = 20 + g.bolt_seed % 200, y = 18;
+    for (int i = 0; y < 92; i++) {
+        int nx = x + (int)(hash(i, g.bolt_seed) % 15) - 7, ny = y + 8;
+        line(x, y, nx, ny, c);
+        if (i == 3) line(nx, ny, nx + 9, ny + 11, c); /* fork */
+        x = nx; y = ny;
+    }
+}
+
+static void draw_tornado(void) {
+    if (wx.funnel < .02f) return;
+    const int top = 12, base = GROUND - 5;
+    int bottom = top + (int)((base - top) * wx.funnel); /* reaches down */
+    float cx = 176 + sinf(g.anim * .006f) * 44;
+    for (int y = top; y < bottom; y++) {
+        float t = (float)(y - top) / (base - top), w = 1 - t;
+        int half = 3 + (int)(w * w * 36);
+        int c = (int)(cx + sinf(g.anim * .05f + t * 4) * 7 * t - t * 14);
+        for (int x = -half; x <= half; x++) {
+            /* Slanted bands sliding sideways make it look like it spins. */
+            int band = (x * 20 / half + y * 3 - (int)g.anim * 2) & 31;
+            px(c + x, y, x == -half || x == half || band < 9 ? storm_lit : storm_col);
+        }
+    }
+    if (wx.funnel > .9f) {
+        int c = (int)(cx + sinf(g.anim * .05f + 4) * 7 - 14);
+        for (int i = 0; i < 6; i++) {
+            int s = (int)(sinf(g.anim * .11f + i * 1.3f) * 12);
+            disc(c + s, base - 1 - i % 3, 2 + i % 2, i & 1 ? pal[DIRT_DARK] : storm_lit);
+        }
+        for (int i = 0; i < 16; i++) { /* debris circling the foot */
+            float a = g.anim * (.08f + i % 4 * .015f) + i * 2.1f;
+            int r = 10 + i % 5 * 4;
+            px(c + (int)(cosf(a) * r), base - 4 - i * 2 + (int)(sinf(a) * 3), pal[TRUNK]);
+        }
+    }
+}
+
+static void draw_fog(int cam) {
+    if (wx.fog < .05f) return;
+    for (int b = 0; b < 3; b++) { /* banks drifting at different speeds */
+        int y = 66 + b * 17, scroll = (cam >> (2 - b)) + (int)(g.anim >> (3 - b));
+        for (int x = 0; x < VIEW_W; x++) {
+            int h = (int)((noise(x + scroll, 5, 70 + b) * 20 - 6) * wx.fog);
+            for (int j = -h; j < h; j++) /* see-through: every other pixel */
+                if (((x + y + j) & 1) && (abs(j) < h - 3 || (x & 2))) px(x, y + j, fog_col);
+        }
+    }
+}
+
+/* Snow, rain and blown dust, in front of everything. */
+static void draw_falling(int cam) {
+    int drift = (int)g.drift, flakes = (int)(wx.flakes * 230);
+    float lit[3] = { 255, 255, 255 }, wet[3] = { 190, 210, 235 };
+    blend(lit, sky_low, .1f + .25f * night);
+    blend(wet, sky_low, .35f);
+    uint16_t snow = pack3(lit), rain = pack3(wet);
+
+    for (int i = 0; i < flakes; i++) {
+        uint32_t h = hash(i, 80);
+        int layer = 1 + i % 3; /* nearer flakes are faster */
+        int sway = (int)(sinf(g.anim * .03f + i) * 3);
+        int x = ((int)(h & 255) + sway - (drift + cam) * layer / 2) & 255;
+        int y = ((h >> 8 & 1023) + (unsigned)(g.fall * (1 + layer) / 2)) % (VIEW_H + 4);
+        px(x, y, snow);
+        if (layer == 3) { px(x + 1, y, snow); px(x, y + 1, snow); px(x + 1, y + 1, snow); }
+        if (wx.wind > .6f) px(x + 1 + layer, y - 1, snow); /* streak */
+    }
+    int drops = (int)(wx.rain * 110);
+    for (int i = 0; i < drops; i++) {
+        uint32_t h = hash(i, 81);
+        int y = ((h >> 8 & 1023) + g.anim * (6 + i % 3)) % (VIEW_H + 10) - 5;
+        int x = ((int)(h & 255) - drift - cam - y / 3) & 255;
+        for (int j = 0; j < 5; j++) px(x - j / 3, y + j, rain);
+        if (i % 4 == 0) { /* splash on the road */
+            uint32_t s = hash(i, g.anim >> 2);
+            int sx = s % VIEW_W, sy = GROUND + 2 + (s >> 9) % 9;
+            px(sx - 1, sy - 1, rain); px(sx + 1, sy - 1, rain); px(sx, sy, rain);
+        }
+    }
+    int gusts = (int)(wx.funnel * 14);
+    for (int i = 0; i < gusts; i++) {
+        uint32_t h = hash(i, 82);
+        int x = ((int)(h & 511) - drift * (2 + i % 2) - cam) & 511;
+        rect(x - 20, 40 + (h >> 10) % 84, 6 + i % 9, 1, storm_lit);
+    }
+}
+
 /* ---- the stickman ----------------------------------------------------- */
 
 /* Two-bone limb: finds the middle joint and draws both halves. */
@@ -401,22 +624,27 @@ static void limb(float x0, float y0, float x1, float y1, float len, int bend,
     line(mx, my, x1, y1, c);
 }
 
-static float stride_for(float speed) { return 4.5f + speed * 3.0f; }
+/* Legs only reach so far; beyond that he takes faster steps instead. */
+static float stride_for(float speed) { return fminf(4.5f + speed * 3.0f, 9.5f); }
 
 static void draw_stickman(int x) {
     float v = fabsf(g.speed);
     float move = v > WALK_SPEED ? 1 : v / WALK_SPEED;              /* 0..1 */
-    float run = fmaxf(0, (v - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
+    float run = clamp01((v - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
+    int air = g.height > 0;
     float stride = stride_for(v) * move, lift = (3 + 3 * run) * move;
     int f = g.facing;
     uint16_t ink = pal[INK];
     int floor_y = GROUND + 5;
 
-    rect(x - 7, floor_y + 1, 15, 1, pal[DIRT_DARK]); /* shadow */
-    rect(x - 5, floor_y + 2, 11, 1, pal[DIRT_DARK]);
+    int shade = 7 - (int)(g.height / 14); /* shadow shrinks as he rises */
+    rect(x - shade, floor_y + 1, shade * 2 + 1, 1, pal[DIRT_DARK]);
+    rect(x - shade + 2, floor_y + 2, shade * 2 - 3, 1, pal[DIRT_DARK]);
+    floor_y -= (int)(g.height + 0.5f);
 
     float bob = fabsf(sinf(g.phase * 2 * PI)) * (1 + run) * move;
     if (move < 0.05f) bob = (g.frame / 40) & 1 ? 0.6f : 0; /* breathing */
+    if (air) bob = 0;
     float hip_y = floor_y - 12 + run - bob;
     float neck_x = x + f * (run * 3 + move), neck_y = hip_y - 10;
 
@@ -430,7 +658,10 @@ static void draw_stickman(int x) {
             off = stride * (2 * s - 1);
             up = sinf(s * PI) * lift;
         }
-        if (move < 1) off += (i ? -2 : 2) * (1 - move); /* stand feet apart */
+        if (air) { /* legs split, knees up on the way up */
+            off = i ? -5 : 6;
+            up = (i ? 1 : 4) + (g.rise > 0 ? 2 : 0);
+        } else if (move < 1) off += (i ? -2 : 2) * (1 - move); /* stand feet apart */
         float foot_x = x + f * off, foot_y = floor_y - up;
         limb(x, hip_y, foot_x, foot_y, 7, f, ink);
         px((int)floorf(foot_x + 0.5f) + (f > 0 ? 2 : -1),
@@ -438,7 +669,10 @@ static void draw_stickman(int x) {
 
         /* Each arm swings against its leg. */
         float swing = -off * 1.05f;
-        limb(neck_x, neck_y + 2, neck_x + f * (swing + run * 2),
+        if (air) /* arms thrown up and out */
+            limb(neck_x, neck_y + 2, neck_x + (i ? -7 : 7),
+                 neck_y - (g.rise > 0 ? 3 : 0), 5, i ? 1 : -1, ink);
+        else limb(neck_x, neck_y + 2, neck_x + f * (swing + run * 2),
              neck_y + 11 - run * 4 - fabsf(swing) * 0.2f, 5, -f, ink);
     }
     line(x, hip_y, neck_x, neck_y, ink);
@@ -448,44 +682,211 @@ static void draw_stickman(int x) {
     px(hx + f * 2, hy - 1, night > 0.35f ? pal[SKY_TOP] : pal[SNOW]); /* eye */
 }
 
+/* ---- mod menu --------------------------------------------------------- */
+
+enum { M_SPEED, M_JUMP, M_CYCLE, M_TIME, M_WEATHER, M_RESET, M_CLOSE, NROWS };
+
+static const struct { const char *name; float time; } times[4] = {
+    { "DAY", .10f }, { "AFTERNOON", .36f }, { "NIGHT", .54f }, { "MIDNIGHT", .68f } };
+
+static int time_index(void) { /* the last of times[] that has come round */
+    int i = 3;
+    if (g.time >= .88f) return 0; /* sunrise */
+    while (i > 0 && g.time < times[i].time - .06f) i--;
+    return i;
+}
+
+static void mod_reset(void) {
+    mod.speed = mod.jump = 1;
+    mod.freeze = 0;
+    mod.weather = CLEAR;
+}
+
+static int wrap(int v, int n) { return (v + n) % n; }
+
+static void mod_change(int step) {
+    switch (mod.row) {
+    case M_SPEED: mod.speed = wrap(mod.speed - 1 + step, 5) + 1; break;
+    case M_JUMP: mod.jump = wrap(mod.jump - 1 + step, 5) + 1; break;
+    case M_CYCLE: mod.freeze = !mod.freeze; break;
+    case M_TIME: g.time = times[wrap(time_index() + step, 4)].time; break;
+    case M_WEATHER: mod.weather = wrap(mod.weather + step, NWEATHER); break;
+    default: return;
+    }
+    audio.blips++;
+}
+
+static void menu_update(const Input *in) {
+    /* Up/down and left/right repeat while held, after a short delay. */
+    int held = in->vert ? in->vert : in->dir * 2;
+    int fire = held && (held != mod.held || (++mod.repeat > 20 && mod.repeat % 7 == 0));
+    if (held != mod.held) mod.repeat = 0;
+    mod.held = held;
+
+    if (fire && in->vert) {
+        mod.row = wrap(mod.row + in->vert, NROWS);
+        audio.blips++;
+    } else if (fire) mod_change(in->dir);
+
+    if (in->cross) {
+        if (mod.row == M_CLOSE) mod.open = 0;
+        else if (mod.row == M_RESET) { mod_reset(); audio.blips++; }
+        else mod_change(1);
+    }
+    if (in->circle || in->start) mod.open = 0;
+}
+
+static void draw_menu(void) {
+    static const char *const names[NROWS] = {
+        "SPEED", "JUMP", "DAY CYCLE", "TIME", "WEATHER", "RESET ALL", "CLOSE" };
+    static const char *const sky[NWEATHER] = {
+        "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM", "STORM", "TORNADO" };
+    const uint16_t back = pack(20, 22, 40), edge = pack(232, 236, 255);
+    const uint16_t dim = pack(150, 158, 190), gold = pack(255, 214, 90);
+    const int x = 4, y = 20, w = 104, h = 92;
+
+    rect(x, y, w, h, edge);
+    rect(x + 1, y + 1, w - 2, h - 2, back);
+    rect(x + 1, y + 1, w - 2, 11, edge);
+    text_center(x + w / 2, y + 4, "MOD MENU", 1, back);
+    for (int i = 0; i < NROWS; i++) {
+        char val[16] = "";
+        int ry = y + 16 + i * 9 + (i >= M_RESET ? 2 : 0), on = i == mod.row;
+        switch (i) {
+        case M_SPEED: snprintf(val, sizeof val, "%dX", mod.speed); break;
+        case M_JUMP: snprintf(val, sizeof val, "%dX", mod.jump); break;
+        case M_CYCLE: strcpy(val, mod.freeze ? "FROZEN" : "MOVING"); break;
+        case M_TIME: strcpy(val, times[time_index()].name); break;
+        case M_WEATHER: strcpy(val, sky[mod.weather]); break;
+        }
+        if (on) rect(x + 2, ry - 2, w - 4, 9, pack(58, 64, 110));
+        text(x + 5, ry, names[i], 1, on ? gold : dim);
+        if (*val) {
+            text_center(x + 74, ry, val, 1, on ? edge : dim);
+            if (on) {
+                text(x + 48, ry, "<", 1, gold);
+                text(x + 97, ry, ">", 1, gold);
+            }
+        }
+    }
+    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? "X: SELECT" : "LEFT-RIGHT: CHANGE", 1, dim);
+}
+
 /* ---- public API ------------------------------------------------------- */
 
 void game_init(void) {
     memset(&g, 0, sizeof g);
+    memset(&mod, 0, sizeof mod);
+    mod_reset();
+    wx = weathers[mod.weather];
     g.facing = 1;
     g.autowalk = 1;
     g.time = START_TIME;
+    g.next_bolt = 120;
 }
 
-int game_paused(void) { return g.paused; }
+int game_idle(void) { return g.paused || mod.open; }
+
+static void update_weather(void) {
+    g.anim++;
+    for (int i = 0; i < 9; i++) {
+        float d = weathers[mod.weather].v[i] - wx.v[i];
+        wx.v[i] += fabsf(d) < .012f ? d : d > 0 ? .012f : -.012f;
+    }
+    g.drift += wx.wind * 3;
+    g.fall += .5f + wx.wind * 1.6f;
+    /* Wrap where every flake pattern repeats, before floats lose precision. */
+    if (g.drift >= 65536) g.drift -= 65536;
+    if (g.fall >= 2 * 35 * (VIEW_H + 4)) g.fall -= 2 * 35 * (VIEW_H + 4);
+
+    if (g.flash) g.flash--;
+    if (g.thunder_in && --g.thunder_in == 0) audio.thunders++;
+    if (wx.rain > .9f && --g.next_bolt <= 0) {
+        g.bolt_seed = hash((int)g.anim, 83);
+        g.next_bolt = 300 + g.bolt_seed % 360; /* every 5 to 11 seconds */
+        g.flash = 14;
+        g.thunder_in = 30;
+    }
+    audio.wind = (int)(wx.wind * 256);
+    audio.rain = (int)(wx.rain * 256);
+    audio.foul = wx.wind + wx.rain + wx.white > .3f;
+}
+
+static void update_jump(const Input *in) {
+    if (in->cross) g.jump_wait = 8;
+    else if (g.jump_wait) g.jump_wait--;
+
+    if (g.height > 0) {
+        g.height += g.rise - GRAVITY / 2;
+        g.rise -= GRAVITY;
+        if (g.height <= 0) {
+            g.height = g.rise = 0;
+            audio.steps++;
+        }
+    }
+    if (g.height <= 0 && g.jump_wait) {
+        g.jump_wait = 0;
+        g.rise = JUMP_SPEED * sqrtf(mod.jump);
+        g.height = 0.01f; /* airborne */
+        audio.jumps++;
+    }
+}
 
 void game_update(const Input *in) {
     if (in->triangle) audio.music = !audio.music;
+
+    int combo = in->l_up && !mod.combo;
+    mod.combo = in->l_up;
+    if (combo && !g.paused) {
+        mod.open = !mod.open;
+        mod.held = -1; /* Up is still down: do not move the cursor */
+        mod.repeat = 0;
+        audio.blips++;
+        return;
+    }
+    if (mod.open) {
+        menu_update(in);
+        update_weather(); /* so choices can be seen straight away */
+        return;
+    }
+
     if (in->start) g.paused = !g.paused;
     audio.paused = g.paused;
     if (g.paused) return;
-    if (in->cross) g.autowalk = !g.autowalk;
+    if (in->circle) g.autowalk = !g.autowalk;
 
     g.frame++;
-    g.time += 1.0f / DAY_FRAMES;
+    update_weather();
+    if (!mod.freeze) g.time += 1.0f / DAY_FRAMES;
     if (g.time >= 1) g.time -= 1;
 
     /* The D-pad steers; with nothing held, auto-walk keeps heading right. */
     int dir = in->dir ? in->dir : g.autowalk;
-    float target = dir * (in->run ? RUN_SPEED : WALK_SPEED);
-    const float accel = 0.05f;
+    float target = dir * (in->run ? RUN_SPEED : WALK_SPEED) * mod.speed;
+    const float accel = 0.05f * mod.speed;
     if (g.speed < target) g.speed = fminf(g.speed + accel, target);
     else g.speed = fmaxf(g.speed - accel, target);
 
     if (g.speed > 0) g.facing = 1;
     if (g.speed < 0) g.facing = -1;
+    update_jump(in);
+
+    audio.running = fabsf(g.speed) > WALK_SPEED + 0.1f;
+    if (g.height > 0) {
+        /* A 4x jump hangs about twice as long (see update_jump), so it also
+           flies about twice as fast to land four times as far. The 1.7 is the
+           part-frames lost at take-off and landing. */
+        const float hang = 2 * JUMP_SPEED / GRAVITY;
+        float boost = mod.jump * (hang + 1.7f) / (hang * sqrtf(mod.jump) + 1.7f);
+        g.pos += (int)(g.speed * boost * 256);
+        return;
+    }
     g.pos += (int)(g.speed * 256);
     /* One foot lands as the cycle passes 0.5 and the other as it wraps. */
     int half = g.phase >= 0.5f;
-    g.phase += fabsf(g.speed) / (4 * stride_for(fabsf(g.speed)));
+    g.phase += fminf(fabsf(g.speed) / (4 * stride_for(fabsf(g.speed))), .09f);
     if (g.phase >= 1) g.phase -= 1;
     if (half != (g.phase >= 0.5f)) audio.steps++;
-    audio.running = fabsf(g.speed) > WALK_SPEED + 0.1f;
 }
 
 void game_draw(uint16_t *canvas) {
@@ -497,22 +898,32 @@ void game_draw(uint16_t *canvas) {
     audio.night = (int)(night * 256);
     draw_sky();
     draw_clouds(cam);
+    draw_overcast(cam >> 4);
+    draw_bolt();
     draw_mountains(cam >> 3);
     draw_hills(cam >> 2);
+    draw_tornado();
     draw_trees(cam >> 1);
     draw_ground(cam);
     draw_signs(cam);
+    draw_fog(cam);
     draw_stickman(man_x);
+    draw_falling(cam);
 
     char buf[24];
     snprintf(buf, sizeof buf, "%dM", world / PX_PER_M);
     text(6, 6, buf, 2, pal[HUD]);
 
-    if (g.paused) {
+    if (mod.open) {
+        draw_menu();
+    } else if (g.paused) {
         title(man_x, 36, "PAUSED", 3);
+        text_center(man_x, 58, "VERSION " GAME_VERSION, 1, pal[HUD]);
     } else if (g.frame < 6 * 60) {
-        title(man_x, 26, "STICKWALK", 4);
-        text_center(man_x, 54, "D-PAD: WALK   R: RUN   X: AUTO-WALK", 1, pal[HUD]);
-        text_center(man_x, 62, "TRIANGLE: MUSIC   START: PAUSE", 1, pal[HUD]);
+        title(man_x, 22, "STICKWALK", 4);
+        text_center(man_x, 47, "D-PAD: WALK   R: RUN   X: JUMP", 1, pal[HUD]);
+        text_center(man_x, 55, "O: AUTO-WALK   TRIANGLE: MUSIC", 1, pal[HUD]);
+        text_center(man_x, 63, "L+UP: MOD MENU   START: PAUSE", 1, pal[HUD]);
+        text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
     }
 }

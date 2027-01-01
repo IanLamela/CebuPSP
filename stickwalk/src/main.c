@@ -8,7 +8,7 @@
 #include "game.h"
 #include "audio.h"
 
-PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 0);
+PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define SCR_W 480
@@ -124,14 +124,18 @@ int main(void) {
         Input in = { 0 };
         if ((pad.Buttons & PSP_CTRL_RIGHT) || pad.Lx > 128 + 50) in.dir++;
         if ((pad.Buttons & PSP_CTRL_LEFT) || pad.Lx < 128 - 50) in.dir--;
+        if ((pad.Buttons & PSP_CTRL_DOWN) || pad.Ly > 128 + 50) in.vert++;
+        if ((pad.Buttons & PSP_CTRL_UP) || pad.Ly < 128 - 50) in.vert--;
+        in.l_up = (pad.Buttons & PSP_CTRL_LTRIGGER) && (pad.Buttons & PSP_CTRL_UP);
         in.run = (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_SQUARE)) != 0;
         in.cross = (pressed & PSP_CTRL_CROSS) != 0;
+        in.circle = (pressed & PSP_CTRL_CIRCLE) != 0;
         in.triangle = (pressed & PSP_CTRL_TRIANGLE) != 0;
         in.start = (pressed & PSP_CTRL_START) != 0;
 
         /* Auto-walk needs no buttons, so stop the PSP dozing off mid-walk.
-           While paused, normal power saving applies. */
-        if (!game_paused()) scePowerTick(PSP_POWER_TICK_ALL);
+           While paused or in the menu, normal power saving applies. */
+        if (!game_idle()) scePowerTick(PSP_POWER_TICK_ALL);
 
         game_update(&in);
         game_draw(canvas);

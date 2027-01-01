@@ -17,10 +17,26 @@ It also runs in PPSSPP: open `EBOOT.PBP`.
 | --- | --- |
 | D-pad / analog left, right | Walk |
 | R or Square (hold) | Run |
-| X | Auto-walk on / off (starts on) |
+| X | Jump |
+| Circle | Auto-walk on / off (starts on) |
+| L + Up | Mod menu |
 | Triangle | Music on / off |
 | START | Pause |
 | HOME | Quit |
+
+## Mod menu
+
+Press L and Up together. The stickman stands still while the menu is open.
+Up and down choose a row, left and right change it, and Circle closes the menu.
+
+| Row | Choices |
+| --- | --- |
+| Speed | 1x to 5x |
+| Jump | 1x to 5x the distance |
+| Day cycle | Moving, frozen |
+| Time | Day, afternoon, night, midnight |
+| Weather | Clear, sunny, foggy, snow, snowstorm, storm, tornado |
+| Reset all | Back to normal speed, jump, day cycle and weather |
 
 ## Build
 

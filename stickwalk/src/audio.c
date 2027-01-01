@@ -28,9 +28,11 @@ static const uint8_t melody[BARS][8] = {
 typedef struct { uint32_t phase, inc; int env; } Voice; /* env 0..65536 */
 
 static uint32_t note_inc[128];
-static Voice lead, arp, bass, thump, bird;
+static Voice lead, arp, bass, thump, bird, jump, blip;
+static int wind_lp, wind_lp2, rain_lp, boom_lp, boom_env;
+static uint32_t gust;
 static uint32_t rng = 0x1234567, cricket_phase, cricket_time, bird_wait;
-static unsigned steps_seen;
+static unsigned steps_seen, jumps_seen, blips_seen, thunders_seen;
 static int tick, eighth, step_env, step_lp, master, music_gain, bird_notes;
 
 static uint32_t hz(float f) { return (uint32_t)(f * (4294967296.0f / AUDIO_RATE)); }
@@ -122,6 +124,43 @@ static int bird_sample(void) {
     return triangle(bird.phase) * decay(&bird, 10) >> 11;
 }
 
+static int effect_sample(void) { /* jump, menu and weather */
+    if (audio.jumps != jumps_seen) {
+        jumps_seen = audio.jumps;
+        strike(&jump, hz(260));
+    }
+    if (audio.blips != blips_seen) {
+        blips_seen = audio.blips;
+        strike(&blip, hz(880));
+    }
+    if (audio.thunders != thunders_seen) {
+        thunders_seen = audio.thunders;
+        boom_env = 65536;
+    }
+    jump.inc += jump.inc >> 13; /* rising whoop */
+    int out = pulse(jump.phase, 0x80000000u) * decay(&jump, 11) >> 10;
+    out += pulse(blip.phase, 0x80000000u) * decay(&blip, 9) >> 10;
+
+    int noise = (int)(rnd() & 32767) - 16384;
+    if (audio.wind) { /* low howl that swells and fades */
+        gust += hz(0.23f);
+        int swell = 160 + (triangle(gust) * 90 >> 14);
+        wind_lp += (noise - wind_lp) >> 4;
+        wind_lp2 += (wind_lp - wind_lp2) >> 4;
+        out += (wind_lp2 * 3 * swell >> 8) * audio.wind >> 8;
+    }
+    if (audio.rain) { /* hiss: noise with the lows removed */
+        rain_lp += (noise - rain_lp) >> 1;
+        out += ((noise - rain_lp) * audio.rain >> 8) / 6;
+    }
+    if (boom_env > 300) {
+        boom_lp += (noise - boom_lp) >> 6;
+        boom_env -= boom_env >> 15 | 1;
+        out += boom_lp * 4 * (boom_env >> 8) >> 8;
+    }
+    return out;
+}
+
 void audio_render(int16_t *out, int frames) {
     const int night = audio.night, want = audio.paused ? 0 : 4096;
     const int want_music = audio.music ? 4096 : 0;
@@ -131,13 +170,18 @@ void audio_render(int16_t *out, int frames) {
         music_gain += (want_music > music_gain) - (want_music < music_gain);
         int l = 0, r = 0;
         if (master) {
-            int mid = step_sample();
+            int mid = step_sample() + effect_sample();
             if (music_gain) mid += music_sample(night) * music_gain >> 12;
-            int c = night > 128 ? cricket_sample() * (night - 128) >> 7 : 0;
-            int b = night < 64 ? bird_sample() : 0;
+            int c = night > 128 && !audio.foul ? cricket_sample() * (night - 128) >> 7 : 0;
+            int b = night < 64 && !audio.foul ? bird_sample() : 0;
             l = (mid + c / 2 + b) * master >> 12;
             r = (mid + c + b / 2) * master >> 12;
-        } else steps_seen = audio.steps;
+        } else {
+            steps_seen = audio.steps;
+            jumps_seen = audio.jumps;
+            blips_seen = audio.blips;
+            thunders_seen = audio.thunders;
+        }
         if (l > 32767) l = 32767;
         if (l < -32768) l = -32768;
         if (r > 32767) r = 32767;

@@ -8,6 +8,9 @@
 /* Written by the game loop, read by the audio thread. */
 typedef struct {
     volatile unsigned steps; /* counts up each time a foot lands */
+    volatile unsigned jumps, blips, thunders; /* same idea */
+    volatile int wind, rain; /* 0..256 */
+    volatile int foul;       /* bad weather: birds and crickets hide */
     volatile int running;    /* footsteps land harder */
     volatile int night;      /* 0 day .. 256 night */
     volatile int paused;

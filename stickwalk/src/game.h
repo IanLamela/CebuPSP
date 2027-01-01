@@ -3,21 +3,25 @@
 #define GAME_H
 #include <stdint.h>
 
+#define GAME_VERSION "1.1.0"
+
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240
 #define VIEW_H 136
 #define STRIDE 256 /* GU textures need a power-of-two width */
 
 typedef struct {
-    int dir;   /* -1 left, 0 none, +1 right */
-    int run;   /* held */
-    int cross; /* pressed this frame: toggle auto-walk */
-    int start; /* pressed this frame: toggle pause */
-    int triangle; /* pressed this frame: toggle music */
+    /* held */
+    int dir;  /* -1 left, 0 none, +1 right */
+    int vert; /* -1 up, 0 none, +1 down (menu only) */
+    int run;
+    int l_up; /* L and Up together: open or close the mod menu */
+    /* pressed this frame */
+    int cross, circle, triangle, start;
 } Input;
 
 void game_init(void);
 void game_update(const Input *in); /* one 60 Hz step */
-int game_paused(void);
+int game_idle(void); /* paused or in the mod menu */
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
 #endif

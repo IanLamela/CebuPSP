@@ -1,5 +1,17 @@
 # StickWalk version history
 
+## 1.1.0 - 2027-01-01
+
+- Jump with X. Auto-walk moved from X to Circle.
+- Mod menu, opened with L + Up, which stops the stickman while you choose:
+  - Speed and jump distance, 1x to 5x
+  - Freeze the day and night cycle
+  - Time: day, afternoon, night, midnight
+  - Weather: clear, sunny, foggy, snow, snowstorm, storm, tornado
+- New sounds: jump, menu, wind, rain and thunder
+- Midnight is now darker than the rest of the night
+- The version number shows on the title and pause screens
+
 ## 1.0.0 - 2027-01-01
 
 First public release.
