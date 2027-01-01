@@ -1429,6 +1429,7 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 2.1.1", { "WALKING IS FORWARD ONLY" } },
     { "VERSION 2.1.0", {
         "SAVE YOUR WALK FROM THE PAUSE SCREEN",
         "CONTINUE IT FROM THE MAIN MENU",
@@ -1510,7 +1511,6 @@ static void continue_walk(void) {
     new_walk();
     g.pos = saved.pos;
     g.time = saved.time;
-    g.facing = saved.facing;
     g.autowalk = saved.autowalk;
     if (!ui.cheats) return;
     mod.speed = saved.speed;
@@ -1645,7 +1645,7 @@ static void draw_ui(void) {
                     : "LEFT-RIGHT: CHANGE   O: BACK", 1, DIM);
     } else if (ui.screen == CONTROLS) {
         static const char *const keys[][2] = {
-            { "D-PAD OR ANALOG", "WALK LEFT, RIGHT" }, { "R OR SQUARE", "RUN, HOLD" },
+            { "RIGHT", "WALK" }, { "R OR SQUARE", "RUN, HOLD" },
             { "X", "JUMP" }, { "O", "AUTO-WALK ON, OFF" },
             { "L+UP", "MOD MENU, IF ALLOWED" }, { "TRIANGLE", "MUSIC ON, OFF" },
             { "START", "PAUSE" }, { "START, THEN SQUARE", "SAVE THE WALK" },
@@ -1835,16 +1835,14 @@ void game_update(const Input *in) {
     if (!mod.freeze) g.time += 1.0f / DAY_FRAMES;
     if (g.time >= 1) g.time -= 1;
 
-    /* The D-pad steers; with nothing held, auto-walk keeps heading right. */
-    int dir = in->dir ? in->dir : g.autowalk;
+    /* Forward only: left does nothing, and auto-walk needs no button. */
+    int dir = in->dir > 0 || g.autowalk;
     const int fast = playing ? mod.speed : 1;
     float target = dir * (in->run ? RUN_SPEED : WALK_SPEED) * fast;
     const float accel = 0.05f * fast;
     if (g.speed < target) g.speed = fminf(g.speed + accel, target);
     else g.speed = fmaxf(g.speed - accel, target);
 
-    if (g.speed > 0) g.facing = 1;
-    if (g.speed < 0) g.facing = -1;
     update_jump(in);
 
     audio.running = fabsf(g.speed) > WALK_SPEED + 0.1f;

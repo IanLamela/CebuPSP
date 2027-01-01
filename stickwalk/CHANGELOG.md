@@ -1,5 +1,9 @@
 # StickWalk version history
 
+## 2.1.1 - 2027-01-01
+
+- Walking is forward only: pressing left no longer turns you round
+
 ## 2.1.0 - 2027-01-01
 
 - Save your walk: pause with START, then press Square

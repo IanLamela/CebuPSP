@@ -5,7 +5,7 @@ A pixel-art walk down an endless Colon Street, Cebu City, for the PSP.
 ![StickWalk in motion](screenshots/stickwalk.gif)
 
 Versions up to 1.3.1 were **tested on a real PSP-3000 with ARK-5**. Versions
-2.0.0 and 2.1.0 have not been tried on a real PSP yet.
+2.0.0 and later have not been tried on a real PSP yet.
 
 More pictures are on the [front page](../README.md).
 
@@ -22,7 +22,7 @@ It also runs in PPSSPP: open `EBOOT.PBP`.
 
 | Button | Action |
 | --- | --- |
-| D-pad / analog left, right | Walk |
+| D-pad / analog right | Walk (forward only) |
 | R or Square (hold) | Run |
 | X | Jump |
 | Circle | Auto-walk on / off (starts on) |
