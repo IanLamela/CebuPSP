@@ -4,6 +4,8 @@ A pixel-art stickman walking an endless straight road, for the PSP.
 
 ![StickWalk in motion](screenshots/stickwalk.gif)
 
+**Tested on a real PSP-3000 with ARK-5**, and on the PPSSPP emulator.
+
 More pictures are on the [front page](../README.md).
 
 ## Install (custom firmware, e.g. ARK-5)

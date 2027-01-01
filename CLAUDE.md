@@ -33,3 +33,6 @@ Every public release must include, in plain words:
 - Optimization and performance changes, saying where any numbers were measured
 - The full controls table, including the mod menu
 - How to install
+- That it was tested on a real PSP-3000 (the owner's, with ARK-5), near the top,
+  once the owner has tried that version on it. Say which numbers come from
+  PPSSPP.
