@@ -876,6 +876,9 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 1.3.2", {
+        "NEW REBORN GAMING ICON",
+        "GAME TITLE ON THE PSP MENU PICTURE" } },
     { "VERSION 1.3.1", {
         "MAIN MENU WITH PLAY, OPTIONS AND ABOUT",
         "OPTIONS: CHEATS, 30 OR 60 FPS, CONTROLS",

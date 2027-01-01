@@ -1,5 +1,11 @@
 # StickWalk version history
 
+## 1.3.2 - 2027-01-01
+
+- New game icon: the Reborn Gaming logo
+- The background picture in the PSP menu now shows the game title and
+  "By: Reborn Modz"
+
 ## 1.3.1 - 2027-01-01
 
 - Main menu with Play, Options and About
