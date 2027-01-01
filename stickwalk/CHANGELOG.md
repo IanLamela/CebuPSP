@@ -1,5 +1,16 @@
 # StickWalk version history
 
+## 2.0.0 - 2027-01-01
+
+- New map: Colon Street in Cebu City replaces the countryside. Old shops with
+  signboards, tangled power lines, banderitas, and the Busay hills behind
+- Jeepneys, taxis, motorbikes and shoppers pass by
+- Street stalls selling puso, mangoes and fish
+- The Colon Obelisk, at the start and again every 400 m
+- Signs, windows, street lamps and headlights light up at night
+- Choose your character in the main menu: Stickman, Survivor, Boss, Cyborg,
+  Rocker or Skater
+
 ## 1.3.2 - 2027-01-01
 
 - New game icon: the Reborn Gaming logo

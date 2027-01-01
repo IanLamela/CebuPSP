@@ -1,7 +1,7 @@
 /* StickWalk - game logic and pixel renderer.
  *
- * Nothing in the world is stored: every mountain, tree and pebble is derived
- * from a hash of its position, so the road never ends and never repeats, and
+ * Nothing in the world is stored: every shop, stall and jeepney is derived
+ * from a hash of its position, so Colon Street never ends and never repeats, and
  * is the same when you walk back. */
 #include <math.h>
 #include <stdio.h>
@@ -9,8 +9,8 @@
 #include "game.h"
 #include "audio.h"
 
-#define HORIZON 97         /* hills cover everything from here to the road */
-#define GROUND 110        /* y of the line the stickman walks on */
+#define HORIZON 97         /* the city covers everything from here down */
+#define GROUND 110        /* y of the near traffic lane */
 #define PX_PER_M 16
 #define SIGN_PX (50 * PX_PER_M) /* a distance sign every 50 m */
 #define DAY_FRAMES (120 * 60)   /* a full day lasts two minutes */
@@ -53,13 +53,14 @@ static struct {
     int combo; /* L + Up held last step */
 } mod;
 
-enum { PLAYING, MAIN_MENU, OPTIONS, CONTROLS, ABOUT };
+enum { PLAYING, MAIN_MENU, OPTIONS, CONTROLS, ABOUT, CHARACTERS };
 
 static struct {
     int screen, row;
     int version;       /* shown on the About page */
     int held, repeat;  /* key repeat, shared by every menu */
     int cheats, fps;   /* options */
+    int who;           /* chosen character */
 } ui;
 
 static Weather wx;
@@ -174,28 +175,42 @@ static void line(float x0, float y0, float x1, float y1, uint16_t c) {
 
 /* ---- palette ---------------------------------------------------------- */
 
-enum { SKY_TOP, SKY_LOW, MOUNT, SNOW, HILL, HILL_TREE, LEAF, LEAF_LIT, TRUNK,
-       GRASS, GRASS_LIT, DIRT, DIRT_DARK, CLOUD, WOOD, INK, HUD, NCOL };
+enum { SKY_TOP, SKY_LOW, MOUNT, SNOW, FAR, FAR_WIN, ASPHALT, ROAD_LINE, POLE,
+       WIRE, PAVE, PAVE_SEAM, PAVE_WORN, SHADOW, TYRE, CLOUD, INK, HUD, NCOL };
 
 static const uint32_t keys[4][NCOL] = {
     /* day */
-    { 0x4AA3E8, 0xC4ECF5, 0x8FB0CC, 0xF2F8FC, 0x77B59A, 0x5A9C84, 0x3C8A4A,
-      0x63B255, 0x6B4A35, 0x5DB34C, 0x8FD45F, 0xC99B62, 0xA97B4B, 0xFFFFFF,
-      0xA87848, 0x1B1B24, 0x1B2A3C },
+    { 0x4AA3E8, 0xC4ECF5, 0x7FB39A, 0xF2F8FC, 0xA9C0D0, 0x8AA5BA, 0x8C8E96,
+      0xE8E4D0, 0xA39C90, 0x3A3A44, 0xD2C8B4, 0xB0A590, 0xC4B8A2, 0x6C6E78,
+      0x2C2C34, 0xFFFFFF, 0x1B1B24, 0x1B2A3C },
     /* sunset and dawn */
-    { 0x5B4B8A, 0xFFB070, 0x9A6A92, 0xFFD2B8, 0x84587C, 0x6B4669, 0x5A5245,
-      0x8F7448, 0x4D3038, 0x7F8144, 0xC4A450, 0xB57850, 0x8F5A42, 0xFFCFB0,
-      0x8A5A40, 0x1E1420, 0xFFF0D8 },
+    { 0x5B4B8A, 0xFFB070, 0x8A6480, 0xFFD2B8, 0xA0708A, 0xFFD088, 0x7C6A78,
+      0xE8C0A0, 0x80686C, 0x34283A, 0xC09A88, 0x9A7870, 0xB08C7C, 0x5C4C5C,
+      0x281E2C, 0xFFCFB0, 0x1E1420, 0xFFF0D8 },
     /* night */
-    { 0x0B1030, 0x2C3C6C, 0x28335C, 0x5C6C98, 0x1E2A4C, 0x172140, 0x16304A,
-      0x21445A, 0x1C2038, 0x1F4450, 0x30606A, 0x3E4260, 0x2F3350, 0x3A4878,
-      0x4A4660, 0xE8ECFF, 0xE8ECFF },
+    { 0x0B1030, 0x2C3C6C, 0x1C2C4C, 0x5C6C98, 0x222E56, 0xC8A860, 0x2C3048,
+      0x8088A0, 0x464A64, 0x0C0E1E, 0x444A68, 0x343A56, 0x3C4260, 0x1E2238,
+      0x10121E, 0x3A4878, 0xE8ECFF, 0xE8ECFF },
     /* midnight */
-    { 0x04061A, 0x151F45, 0x171E40, 0x414E78, 0x111938, 0x0C1430, 0x0C2036,
-      0x153043, 0x12142A, 0x123038, 0x20484F, 0x2A2D46, 0x1E2138, 0x242F56,
-      0x343149, 0xE8ECFF, 0xE8ECFF },
+    { 0x04061A, 0x151F45, 0x101C38, 0x414E78, 0x151E40, 0x806C48, 0x1E2136,
+      0x5C6480, 0x343850, 0x060812, 0x30354F, 0x242840, 0x2A2F48, 0x141728,
+      0x0A0C16, 0x242F56, 0xE8ECFF, 0xE8ECFF },
 };
 
+/* Paint for walls, vehicles, goods and clothes. The light of the hour is
+ * applied to all of it at once. RED to WHITE are also the sign colours. */
+enum { CREAM, PINK, MINT, PALE_BLUE, CONCRETE, OCHRE, RED, BLUE, GREEN, ORANGE,
+       WHITE, STEEL, WOODEN, LEAFY, SKIN, DARK_PAINT, NPAINT };
+
+static const uint32_t paints[NPAINT] = {
+    0xEADFC0, 0xE0A9A0, 0xA9CDB4, 0xA4C2D8, 0xB9B6AE, 0xF0C04C, 0xD8403C,
+    0x3468B8, 0x2E9858, 0xF08A30, 0xF6F4EC, 0xC6CCD4, 0x9A6A44, 0x4FA04A,
+    0xB57C54, 0x50505E };
+
+static uint16_t paint[NPAINT], shade[NPAINT]; /* lit side, and its shadow */
+static uint16_t sign[NPAINT];                 /* glows at night */
+static float hour_light[3];
+static uint16_t glass_dark, glass_lit, glass_shop, glass_lamp;
 static uint16_t pal[NCOL];
 static float sky_top[3], sky_low[3], murk[3]; /* murk: fog and storm cloud */
 static uint16_t fog_col, storm_col, storm_lit;
@@ -225,14 +240,13 @@ static uint16_t pack3(const float c[3]) { return pack(c[0], c[1], c[2]); }
 static void weather_palette(float col[NCOL][3]) {
     /* Distance decides how much fog swallows a layer. */
     static const float depth[NCOL] = {
-        [MOUNT] = .9f, [SNOW] = .9f, [HILL] = .75f, [HILL_TREE] = .7f,
-        [LEAF] = .5f, [LEAF_LIT] = .5f, [TRUNK] = .35f, [GRASS] = .25f,
-        [GRASS_LIT] = .25f, [DIRT] = .15f, [DIRT_DARK] = .15f, [CLOUD] = .6f,
-        [WOOD] = .15f };
+        [MOUNT] = .9f, [SNOW] = .6f, [FAR] = .75f, [FAR_WIN] = .8f,
+        [ASPHALT] = .25f, [ROAD_LINE] = .25f, [POLE] = .35f, [WIRE] = .4f,
+        [PAVE] = .15f, [PAVE_SEAM] = .15f, [PAVE_WORN] = .15f, [SHADOW] = .2f,
+        [TYRE] = .2f, [CLOUD] = .6f };
     static const float snow_on[NCOL] = {
-        [MOUNT] = .6f, [HILL] = .75f, [HILL_TREE] = .3f, [LEAF] = .2f,
-        [LEAF_LIT] = .9f, [GRASS] = .85f, [GRASS_LIT] = .6f, [DIRT] = .6f,
-        [DIRT_DARK] = .4f };
+        [MOUNT] = .6f, [FAR] = .35f, [ASPHALT] = .45f, [ROAD_LINE] = .3f,
+        [PAVE] = .75f, [PAVE_SEAM] = .5f, [PAVE_WORN] = .6f };
     static const float black[3] = { 0, 0, 0 }, gold[3] = { 255, 235, 120 };
     static const float white[3] = { 255, 255, 255 };
     float snow[3], lum = (sky_low[0] + sky_low[1] + sky_low[2]) / 3;
@@ -249,9 +263,7 @@ static void weather_palette(float col[NCOL][3]) {
         blend(col[c], black, wx.dark * .35f);
         blend(col[c], murk, depth[c] * wx.fog);
     }
-    blend(col[GRASS], gold, .12f * wx.rays * (1 - night));
-    blend(col[GRASS_LIT], gold, .25f * wx.rays * (1 - night));
-    blend(col[LEAF_LIT], gold, .2f * wx.rays * (1 - night));
+    blend(col[PAVE], gold, .15f * wx.rays * (1 - night));
 
     float f = g.flash * .04f; /* lightning: one soft glow, not a strobe */
     blend(sky_top, white, f);
@@ -263,6 +275,39 @@ static void weather_palette(float col[NCOL][3]) {
     storm_col = pack3(s);
     blend(s, white, .12f + .1f * night);
     storm_lit = pack3(s);
+}
+
+/* light: how much red, green and blue the sky gives at this hour. */
+static void paint_palette(const float light[3]) {
+    static const float gold[3] = { 255, 235, 120 };
+    for (int p = 0; p < NPAINT; p++) {
+        float raw[3], lit[3], glow[3];
+        mix(paints[p], paints[p], 0, raw);
+        for (int i = 0; i < 3; i++) {
+            lit[i] = raw[i] * light[i] * (1 - .3f * wx.dark);
+            glow[i] = raw[i] * (1 - .2f * night);
+        }
+        blend(lit, gold, .1f * wx.rays * (1 - night));
+        blend(lit, murk, .4f * wx.fog);
+        blend(glow, murk, .25f * wx.fog);
+        paint[p] = pack3(lit);
+        sign[p] = pack3(glow);
+        for (int i = 0; i < 3; i++) lit[i] *= .76f;
+        shade[p] = pack3(lit);
+    }
+    /* Lights come on at night and in a storm. */
+    float on = clamp01(fmaxf(night * 1.5f, wx.dark)), c[3];
+    mix(0x5C7488, 0x1C2440, night, c);
+    blend(c, murk, .4f * wx.fog);
+    glass_dark = pack3(c);
+    mix(0x7C98AC, 0xE0A850, on, c);
+    blend(c, murk, .3f * wx.fog);
+    glass_lit = pack3(c);
+    mix(0xC8B898, 0x94683C, on, c); /* never as bright as the stickman at night */
+    blend(c, murk, .3f * wx.fog);
+    glass_shop = pack3(c);
+    mix(0xF0ECD0, 0xFFE890, on, c);
+    glass_lamp = pack3(c);
 }
 
 static void update_palette(void) {
@@ -280,6 +325,10 @@ static void update_palette(void) {
     mix(keys[a][SKY_LOW], keys[b][SKY_LOW], f, sky_low);
     night = (a >= 2) * (1 - f) + (b >= 2) * f;
     weather_palette(col);
+    static const float lights[4][3] = {
+        { 1, 1, 1 }, { 1, .80f, .74f }, { .38f, .42f, .60f }, { .26f, .29f, .46f } };
+    for (int k = 0; k < 3; k++) hour_light[k] = lights[a][k] + (lights[b][k] - lights[a][k]) * f;
+    paint_palette(hour_light);
     for (int c = 0; c < NCOL; c++) pal[c] = pack3(col[c]);
 
     /* These switch instead of fading: halfway they would match the scenery. */
@@ -459,103 +508,428 @@ static void column(int x, int y0, int y1, uint16_t c) {
     for (uint16_t *p = fb + y0 * STRIDE + x; y0 < y1; y0++, p += STRIDE) *p = c;
 }
 
+/* The green hills of Busay, behind the city. */
 static void draw_mountains(int scroll) {
     for (int x = 0; x < VIEW_W; x++) {
         int w = x + scroll;
-        float h = noise(w, 6, 1) * 50 + noise(w, 4, 2) * 14 + noise(w, 2, 3) * 3;
-        int top = 92 - (int)h;
+        float h = noise(w, 6, 1) * 34 + noise(w, 4, 2) * 9 + noise(w, 2, 3) * 2;
+        int top = 78 - (int)h;
         column(x, top, HORIZON, pal[MOUNT]);
-        int snow = 54 + (int)(hash(w >> 1, 4) % 4);
-        if (top < snow) column(x, top, snow, pal[SNOW]);
+        if (wx.white > .3f) /* only when it snows, which it never does here */
+            column(x, top, top + 3 + (int)(hash(w >> 1, 4) % 3), pal[SNOW]);
     }
 }
 
-static void draw_hills(int scroll) {
-    int last = scroll - 1000, ridge = 0;
-    for (int x = 0; x < VIEW_W; x++) {
-        int w = x + scroll;
-        int top = 96 - (int)(noise(w, 6, 11) * 16);
-        /* A jagged row of tiny pines along the ridge. */
-        int cell = w >> 3, in = w & 7;
-        uint32_t h = hash(cell, 12);
-        if (h % 4) {
-            if (cell != last) ridge = 96 - (int)(noise(cell * 8 + 4, 6, 11) * 16);
-            last = cell;
-            int d = in < 4 ? 3 - in : in - 4;
-            column(x, ridge - 7 - (int)(h >> 8) % 4 + d * 3, top, pal[HILL_TREE]);
-        }
-        column(x, top, HORIZON, pal[HILL]);
+/* Uptown towers in the haze. */
+static void draw_skyline(int scroll) {
+    for (int c = (scroll >> 4) - 2; c <= (scroll + VIEW_W) >> 4; c++) {
+        uint32_t h = hash(c, 11);
+        int x = c * 16 - scroll, w = 12 + h % 12;
+        int top = 76 - (h >> 4) % 14 - ((h >> 9) % 4 == 0) * 16;
+        rect(x, top, w, HORIZON - top, pal[FAR]);
+        if ((h >> 12) % 3 == 0) rect(x + w / 2, top - 5, 1, 5, pal[FAR]);
+        for (int y = top + 3; y < HORIZON - 2; y += 4)
+            for (int i = 2; i < w - 2; i += 3)
+                if (hash(c * 64 + y * 8 + i, 13) % 3 == 0) px(x + i, y, pal[FAR_WIN]);
     }
-    rect(0, HORIZON, VIEW_W, GROUND - HORIZON, pal[HILL]);
-}
-
-static void draw_tree(int x, uint32_t h) {
-    int base = GROUND - 3;
-    if (h & 1) { /* pine */
-        int tall = 30 + (h >> 4) % 14;
-        rect(x - 1, base - 6, 3, 6, pal[TRUNK]);
-        for (int i = 0; i < tall; i++) {
-            int w = i * 9 / tall + i % 7 / 2;
-            int y = base - 5 - tall + i;
-            rect(x - w, y, w * 2 + 1, 1, pal[LEAF]);
-            rect(x - w, y, w / 2 + 1, 1, pal[LEAF_LIT]);
-        }
-    } else { /* round */
-        int r = 8 + (h >> 4) % 4, y = base - 16 - r / 2;
-        rect(x - 1, y, 3, base - y, pal[TRUNK]);
-        disc(x - r / 2 - 1, y, r - 3, pal[LEAF]);
-        disc(x + r / 2 + 1, y + 1, r - 3, pal[LEAF]);
-        disc(x, y - r / 2, r - 1, pal[LEAF]);
-        disc(x - 3, y - r / 2 - 2, r / 2 - 1, pal[LEAF_LIT]);
-        disc(x - r / 2 - 3, y - 1, 2, pal[LEAF_LIT]);
-    }
-}
-
-static void draw_trees(int scroll) {
-    for (int c = (scroll >> 5) - 1; c <= (scroll + VIEW_W + 16) >> 5; c++) {
-        uint32_t h = hash(c, 21);
-        if ((h >> 24) % 5 < 2) continue; /* leave clearings */
-        draw_tree(c * 32 - scroll + (h >> 8) % 20, h);
-    }
-}
-
-static void draw_ground(int cam) {
-    rect(0, GROUND - 4, VIEW_W, 4, pal[GRASS]);
-    rect(0, GROUND, VIEW_W, 13, pal[DIRT]);
-    rect(0, GROUND + 12, VIEW_W, 1, pal[DIRT_DARK]);
-    rect(0, GROUND + 13, VIEW_W, VIEW_H - GROUND - 13, pal[GRASS]);
-
-    for (int x = 0; x < VIEW_W; x++) {
-        uint32_t h = hash(x + cam, 31);
-        /* Ragged grass edges either side of the road. */
-        if (h & 1) px(x, GROUND - 5, pal[GRASS]);
-        if (h % 7 == 0) column(x, GROUND - 7, GROUND - 4, pal[GRASS_LIT]);
-        if (h & 2) px(x, GROUND, pal[GRASS]);
-        if (h & 4) px(x, GROUND + 12, pal[GRASS]);
-        if (h >> 8 & 1) px(x, GROUND + 13, pal[GRASS_LIT]);
-        if ((h >> 10) % 9 == 0) column(x, GROUND + 16 + (h >> 16) % 7,
-                                       GROUND + 18 + (h >> 16) % 7, pal[GRASS_LIT]);
-    }
-    for (int c = (cam >> 4) - 1; c <= (cam + VIEW_W) >> 4; c++) {
-        uint32_t h = hash(c, 32);
-        int x = c * 16 - cam + (h >> 4) % 12;
-        /* pebbles */
-        rect(x, GROUND + 3 + (h >> 8) % 7, 1 + (h >> 12) % 3, 1, pal[DIRT_DARK]);
-        /* flowers, glowing a little at night */
-        if ((h >> 16) % 4 == 0 && wx.white < .5f) {
-            static const uint8_t rgb[3][3] = {
-                { 255, 110, 130 }, { 255, 225, 90 }, { 245, 245, 255 } };
-            const uint8_t *k = rgb[(h >> 20) % 3];
-            float d = 1 - 0.45f * night;
-            uint16_t f = pack(k[0] * d, k[1] * d, k[2] * d);
-            int y = GROUND + 17 + (h >> 22) % 5;
-            px(x, y - 1, f); px(x, y + 1, f); px(x - 1, y, f); px(x + 1, y, f);
-            px(x, y, pal[TRUNK]);
-        }
-    }
+    rect(0, HORIZON - 6, VIEW_W, GROUND - HORIZON + 6, pal[FAR]);
 }
 
 static int floor_div(int a, int b) { return a / b - (a % b < 0); }
+
+static void roof_snow(int x, int y, int w) {
+    if (wx.white > .3f) rect(x, y - 1, w, 2, pal[SNOW]);
+}
+
+static void draw_palm(int x, int base, int tall) {
+    rect(x - 1, base - tall, 2, tall, shade[WOODEN]);
+    for (int i = -9; i <= 9; i++) { /* drooping fronds */
+        int a = i < 0 ? -i : i, y = base - tall;
+        rect(x + i, y - 3 + a * a / 12, 1, 3, paint[LEAFY]);
+        if (a < 7) rect(x + i, y - 5 - a / 2 + a * a / 8, 1, 2, shade[LEAFY]);
+    }
+    rect(x - 2, base - tall, 2, 2, paint[OCHRE]);
+    rect(x + 1, base - tall + 1, 2, 2, paint[OCHRE]);
+}
+
+#define LOT 56      /* each building's stretch of the street */
+#define SHOP_Y 98   /* where the buildings meet the far pavement */
+
+static void draw_building(int x, int c) {
+    static const char *const shops[16] = {
+        "LECHON", "UKAY-UKAY", "PAWNSHOP", "BAKERY", "CINEMA", "SARI-SARI",
+        "SHOES", "BOTICA", "TEXTILES", "SALON", "MANGOES", "HARDWARE",
+        "BARBER", "CARENDERIA", "LOAD", "JEWELRY" };
+    static const uint8_t walls[6] = { CREAM, PINK, MINT, PALE_BLUE, CONCRETE, OCHRE };
+    static const uint8_t boards[5] = { RED, BLUE, GREEN, ORANGE, WHITE };
+    uint32_t h = hash(c, 21);
+
+    if (h % 9 == 0) { /* an empty lot: a wall, a palm and a view */
+        draw_palm(x + 16 + (h >> 4) % 24, SHOP_Y, 30 + (h >> 8) % 10);
+        rect(x, SHOP_Y - 12, LOT, 12, paint[CONCRETE]);
+        rect(x, SHOP_Y - 12, LOT, 1, paint[WHITE]);
+        for (int i = 6; i < LOT; i += 12) rect(x + i, SHOP_Y - 11, 1, 11, shade[CONCRETE]);
+        roof_snow(x, SHOP_Y - 12, LOT);
+        return;
+    }
+
+    /* Neighbours never share a colour or a trade. */
+    int wall = walls[((c & 1) * 3 + (h >> 4) % 3)];
+    int board = boards[(h >> 8) % 5];
+    const char *name = shops[(c * 5 + floor_div(c, 16) * 3) & 15];
+    int w = LOT - ((h >> 12) % 3 == 0 ? 5 : 0), floors = (h >> 14) % 7;
+    floors = floors < 2 ? 1 : floors < 6 ? 2 : 3;
+    int top = SHOP_Y - 34 - floors * 11;
+
+    rect(x, top, w, SHOP_Y - top, paint[wall]);
+    rect(x + w - 2, top, 2, SHOP_Y - top, shade[wall]);
+    rect(x - 1, top, w + 1, 2, shade[wall]); /* parapet */
+    roof_snow(x - 1, top, w + 1);
+    if ((h >> 17) % 3 == 0) { /* water tank */
+        rect(x + 8, top - 7, 9, 5, paint[STEEL]);
+        rect(x + 8, top - 5, 9, 1, shade[STEEL]);
+        rect(x + 9, top - 2, 1, 2, shade[STEEL]);
+        rect(x + 15, top - 2, 1, 2, shade[STEEL]);
+    }
+
+    int style = (h >> 19) % 3;
+    for (int f = 0; f < floors; f++) {
+        int y = top + 4 + f * 11;
+        if (style == 0) { /* one long band of louvres */
+            rect(x + 4, y, w - 9, 6, glass_dark);
+            for (int i = 0; i < 4; i++)
+                if (hash(c * 32 + f * 4 + i, 22) % 3 == 0) rect(x + 5 + i * 11, y, 10, 6, glass_lit);
+            for (int i = 15; i < w - 9; i += 11) rect(x + i, y, 1, 6, shade[wall]);
+            rect(x + 4, y + 2, w - 9, 1, shade[wall]);
+        } else for (int i = 0; i < 4; i++) {
+            uint32_t k = hash(c * 32 + f * 4 + i, 22);
+            int wx0 = x + 5 + i * 12;
+            rect(wx0, y, 7, 6, k % 3 ? glass_dark : glass_lit);
+            if (style == 1) { /* old capiz windows with an arch and a sill */
+                rect(wx0 + 3, y, 1, 6, paint[wall]);
+                px(wx0, y, paint[wall]); px(wx0 + 6, y, paint[wall]);
+                rect(wx0 - 1, y + 6, 9, 1, paint[WHITE]);
+            } else rect(wx0, y + 6, 7, 1, shade[wall]);
+            if ((k >> 4) % 5 == 0) { /* air conditioner, dripping */
+                rect(wx0 + 1, y + 3, 5, 3, paint[STEEL]);
+                rect(wx0 + 1, y + 5, 5, 1, shade[STEEL]);
+                rect(wx0 + 2, y + 7, 1, 4, shade[wall]);
+            }
+        }
+    }
+
+    /* Signboard, lit up at night. */
+    int y = SHOP_Y - 34;
+    rect(x + 1, y, w - 3, 9, sign[board]);
+    rect(x + 1, y + 8, w - 3, 1, shade[board]);
+    text_center(x + w / 2 - 1, y + 2, name, 1, board == WHITE ? sign[RED] : sign[WHITE]);
+
+    /* Ground floor: an open shop on one side, a shutter on the other. */
+    int flip = (h >> 22) & 1, half = w / 2 - 3;
+    int open_x = x + 3 + (flip ? half : 0), shut_x = x + 3 + (flip ? 0 : half);
+    y = SHOP_Y - 20;
+    rect(open_x, y, half, 20, glass_shop);
+    for (int r = 0; r < 2; r++) { /* goods on shelves */
+        rect(open_x, y + 9 + r * 6, half, 1, shade[WOODEN]);
+        for (int i = 1; i < half - 2; i += 4) {
+            uint32_t k = hash(c * 64 + r * 16 + i, 23);
+            rect(open_x + i, y + 7 - k % 2 + r * 6, 3, 2 + k % 2, paint[RED + (k >> 4) % 5]);
+        }
+    }
+    rect(open_x, SHOP_Y - 4, half, 4, paint[WOODEN]);
+    rect(shut_x, y, half, 20, paint[STEEL]);
+    for (int i = 2; i < 20; i += 3) rect(shut_x, y + i, half, 1, shade[STEEL]);
+    rect(shut_x + (flip ? 0 : half - 1), y, 1, 20, shade[wall]);
+
+    /* Striped awning. */
+    int cloth = boards[(h >> 24) % 4];
+    for (int i = 0; i < w; i += 4) {
+        uint16_t s = i & 4 ? paint[WHITE] : paint[cloth];
+        int n = i + 4 > w ? w - i : 4;
+        rect(x + i, SHOP_Y - 25, n, 5, s);
+        rect(x + i + 1, SHOP_Y - 20, n > 2 ? 2 : 1, 1, s);
+    }
+    roof_snow(x, SHOP_Y - 25, w);
+
+    if ((h >> 27) % 3 == 0) { /* a tall sign hanging over the pavement */
+        static const char *const tall[3] = { "HOTEL", "VIDEOKE", "EAT" };
+        const char *s = tall[(h >> 29) % 3];
+        int n = (int)strlen(s), ty = top + 1;
+        rect(x + w - 8, ty, 7, n * 6 + 3, sign[RED + (board == RED)]);
+        for (int i = 0; i < n; i++) {
+            char one[2] = { s[i], 0 };
+            text_center(x + w - 4, ty + 2 + i * 6, one, 1, sign[WHITE]);
+        }
+    }
+}
+
+static void draw_buildings(int cam) {
+    for (int c = floor_div(cam, LOT) - 1; c * LOT < cam + VIEW_W + 1; c++)
+        draw_building(c * LOT - cam, c);
+}
+
+/* Shoppers on the far pavement, walking both ways. */
+static void draw_people(int cam) {
+    for (int way = 0; way < 2; way++) {
+        int walked = (int)(g.anim >> 2) * (way ? 1 : -1), scroll = cam - walked;
+        for (int c = floor_div(scroll, 44) - 1; c * 44 < scroll + VIEW_W; c++) {
+            uint32_t h = hash(c, 40 + way);
+            if (h % 5 < 2) continue;
+            int x = c * 44 - scroll + (h >> 4) % 30, y = SHOP_Y + 1 + way;
+            int step = (walked + (int)(h >> 9 & 7)) >> 2 & 1;
+            uint16_t legs = (h >> 12) & 1 ? paint[BLUE] : shade[WOODEN];
+            rect(x - step, y - 7, 2, 7, legs);
+            rect(x + 1 + step, y - 7, 2, 7, legs);
+            rect(x - 1, y - 14, 5, 7, paint[(h >> 14) % 11]);
+            rect(x, y - 18, 3, 4, paint[SKIN]);
+            rect(x, y - 19, 3, 2, shade[DARK_PAINT]);
+            if ((h >> 20) % 4 == 0 && wx.rain + wx.rays > .3f) { /* payong */
+                uint16_t u = paint[RED + (h >> 23) % 4];
+                rect(x - 4, y - 22, 11, 2, u);
+                rect(x - 2, y - 24, 7, 2, u);
+            }
+        }
+    }
+}
+
+/* ---- traffic ---------------------------------------------------------- */
+
+/* Draws a part of a vehicle that is `len` long, mirrored if it drives left. */
+static struct { int x, y, len, left; } car;
+
+static void part(int x, int y, int w, int h, uint16_t c) {
+    rect(car.x + (car.left ? car.len - x - w : x), car.y - y, w, h, c);
+}
+
+static void wheel(int x) {
+    part(x, 5, 5, 5, pal[TYRE]);
+    part(x - 1, 4, 7, 3, pal[TYRE]);
+    part(x + 1, 3, 3, 2, paint[STEEL]);
+}
+
+static void lamps(int y) {
+    part(car.len - 1, y, 2, 2, glass_lamp);
+    part(0, y, 1, 2, sign[RED]);
+    if (night > .3f) /* a beam, see-through */
+        for (int i = 0; i < 16; i++)
+            for (int j = -i / 4; j <= i / 4; j++)
+                if (!((i + j) & 1)) part(car.len + 1 + i, y - 1 + j, 1, 1, glass_lamp);
+}
+
+static void draw_jeepney(uint32_t h) {
+    int body = RED + (h >> 6) % 4, trim = RED + ((h >> 6) % 4 + 1 + (h >> 9) % 3) % 4;
+    part(0, 23, 38, 2, paint[trim]);              /* roof and its rack */
+    part(3, 25, 30, 1, paint[STEEL]);
+    for (int i = 3; i < 33; i += 5) part(i, 25, 1, 2, paint[STEEL]);
+    part(0, 21, 37, 7, paint[DARK_PAINT]);        /* open side */
+    for (int i = 0; i < 5; i++)
+        if (h >> (12 + i) & 1) {                  /* passengers */
+            part(4 + i * 5, 19, 3, 3, paint[SKIN]);
+            part(4 + i * 5, 20, 3, 1, shade[DARK_PAINT]);
+            part(3 + i * 5, 16, 5, 2, paint[(h >> (17 + i)) % 11]);
+        }
+    for (int i = 0; i < 34; i += 8) part(i, 21, 1, 7, paint[STEEL]);
+    part(30, 21, 6, 6, glass_dark);               /* driver's window */
+    part(0, 14, 38, 10, paint[STEEL]);            /* chrome body */
+    part(0, 12, 38, 4, paint[body]);
+    part(0, 9, 38, 1, paint[trim]);
+    part(38, 13, 8, 9, paint[STEEL]);             /* long bonnet */
+    part(38, 11, 8, 3, paint[body]);
+    part(41, 15, 1, 2, paint[STEEL]);             /* horse on the bonnet */
+    part(42, 16, 3, 1, paint[STEEL]);
+    part(0, 4, 47, 1, shade[STEEL]);              /* bumper */
+    wheel(5);
+    wheel(37);
+    /* Words are not mirrored. */
+    int x = car.x + (car.left ? car.len - 30 : 8);
+    text(x, car.y - 12 + 0, (h >> 24) & 1 ? "CEBU" : "COLON", 1, paint[WHITE]);
+    lamps(10);
+}
+
+static void draw_taxi(uint32_t h) {
+    int body = h >> 6 & 1 ? WHITE : OCHRE;
+    part(8, 15, 16, 7, paint[body]);
+    part(9, 14, 6, 5, glass_dark);
+    part(16, 14, 7, 5, glass_dark);
+    part(13, 17, 6, 2, glass_lamp);
+    part(0, 9, 32, 6, paint[body]);
+    part(0, 5, 32, 2, shade[body]);
+    wheel(4);
+    wheel(23);
+    lamps(8);
+}
+
+static void draw_motorbike(uint32_t h) {
+    uint16_t shirt = paint[RED + (h >> 6) % 4];
+    wheel(0);
+    wheel(12);
+    part(2, 8, 12, 3, paint[RED + (h >> 9) % 4]);
+    part(13, 11, 2, 6, paint[STEEL]);
+    part(5, 15, 4, 7, shirt);          /* rider */
+    part(8, 13, 5, 2, paint[SKIN]);
+    part(7, 9, 4, 2, paint[BLUE]);
+    part(5, 19, 4, 4, paint[DARK_PAINT]); /* helmet */
+    part(8, 18, 2, 2, glass_dark);
+    lamps(10);
+}
+
+static void draw_traffic(int cam, int lane) {
+    const int gap = 150;
+    /* The far lane drives left, the near one right, each at its own pace. */
+    int driven = lane ? (int)(g.anim + (g.anim >> 2)) : -(int)(g.anim - (g.anim >> 3));
+    int scroll = cam - driven;
+    for (int c = floor_div(scroll, gap) - 1; c * gap < scroll + VIEW_W + 20; c++) {
+        uint32_t h = hash(c, 50 + lane);
+        int kind = h % 8;
+        if (kind == 7) continue;
+        car.left = !lane;
+        car.len = kind < 4 ? 46 : kind < 6 ? 32 : 17;
+        car.x = c * gap - scroll + (h >> 3) % 80;
+        car.y = lane ? GROUND + 1 : GROUND - 6;
+        rect(car.x + 1, car.y, car.len - 2, 1, pal[SHADOW]);
+        if (kind < 4) draw_jeepney(h);
+        else if (kind < 6) draw_taxi(h);
+        else draw_motorbike(h);
+    }
+}
+
+/* ---- the street ------------------------------------------------------- */
+
+#define KERB (GROUND + 3)
+
+static void draw_ground(int cam) {
+    rect(0, SHOP_Y, VIEW_W, 3, pal[PAVE]);
+    rect(0, SHOP_Y + 2, VIEW_W, 1, pal[PAVE_SEAM]);
+    rect(0, SHOP_Y + 3, VIEW_W, KERB - SHOP_Y - 3, pal[ASPHALT]);
+    rect(0, KERB, VIEW_W, VIEW_H - KERB, pal[PAVE]);
+
+    for (int x = -(cam & 31); x < VIEW_W; x += 32) rect(x, GROUND - 4, 14, 1, pal[ROAD_LINE]);
+    for (int x = -(cam & 15); x < VIEW_W; x += 16) { /* painted kerb */
+        rect(x, KERB, 8, 2, paint[OCHRE]);
+        rect(x + 8, KERB, 8, 2, pal[TYRE]);
+    }
+    /* Paving slabs, each row laid half a slab along. */
+    for (int r = 0; r < 3; r++) {
+        int y = KERB + 2 + r * 7, off = (cam + r * 8) & 15;
+        rect(0, y + 6, VIEW_W, 1, pal[PAVE_SEAM]);
+        for (int x = -off; x < VIEW_W; x += 16) rect(x, y, 1, 7, pal[PAVE_SEAM]);
+        for (int c = (cam + r * 8) >> 4; c * 16 - r * 8 < cam + VIEW_W; c++) {
+            uint32_t h = hash(c, 31 + r);
+            int x = c * 16 - r * 8 - cam;
+            if (h % 6 == 0) { /* cracked */
+                rect(x + 4, y + 2, 4, 1, pal[PAVE_SEAM]);
+                rect(x + 8, y + 3, 3, 1, pal[PAVE_SEAM]);
+            } else if (h % 11 == 0) rect(x + 1, y, 15, 6, pal[PAVE_WORN]);
+        }
+    }
+    for (int c = (cam >> 7) - 1; c <= (cam + VIEW_W) >> 7; c++) { /* manholes */
+        uint32_t h = hash(c, 34);
+        int x = c * 128 - cam + (h >> 4) % 90;
+        rect(x, GROUND - 1, 9, 1, pal[SHADOW]);
+        rect(x - 1, GROUND, 11, 1, pal[SHADOW]);
+    }
+}
+
+/* Leaning poles, a tangle of cables, and fiesta banderitas. */
+static void draw_wires(int cam) {
+    const int span = 128, top = 40;
+    for (int c = floor_div(cam, span) - 1; c * span < cam + VIEW_W; c++) {
+        uint32_t h = hash(c, 35);
+        int x0 = c * span - cam + 20;
+        for (int i = 0; i < 6; i++) {
+            int sag = 5 + (h >> (i * 3)) % 8, y = top + 2 + i * 2;
+            for (int x = x0 < 0 ? -x0 : 0; x < span && x0 + x < VIEW_W; x++)
+                px(x0 + x, y + x * (span - x) * sag / (span * span / 4), pal[WIRE]);
+        }
+        if (h >> 20 & 1)
+            for (int i = 0; i < 16; i++) {
+                int x = 4 + i * 8, y = top + 11 + x * (span - x) * 7 / (span * span / 4);
+                uint16_t f = paint[RED + (i + (h >> 24)) % 5];
+                rect(x0 + x - 4, y, 8, 1, pal[WIRE]);
+                rect(x0 + x - 2, y + 1, 5, 2, f);
+                rect(x0 + x - 1, y + 3, 3, 1, f);
+                px(x0 + x, y + 4, f);
+            }
+        rect(x0 - 1, top - 4, 3, SHOP_Y + 2 - top + 4, pal[POLE]);
+        rect(x0 + 1, top - 4, 1, SHOP_Y + 2 - top + 4, pal[SHADOW]);
+        rect(x0 - 6, top, 13, 2, pal[POLE]);
+        rect(x0 - 5, top + 5, 11, 1, pal[POLE]);
+        rect(x0 + 2, top + 8, 5, 8, paint[STEEL]); /* transformer */
+        rect(x0 + 6, top + 8, 1, 8, shade[STEEL]);
+        for (int i = 0; i < 3; i++) /* coils of spare cable */
+            rect(x0 - 4 + i, top + 12 + i * 3, 6, 2, pal[WIRE]);
+        rect(x0 - 12, top + 20, 12, 1, pal[POLE]); /* street lamp */
+        rect(x0 - 14, top + 21, 5, 2, glass_lamp);
+    }
+}
+
+/* Stalls along the kerb. */
+static void draw_stalls(int cam) {
+    for (int c = floor_div(cam, 150) - 1; c * 150 < cam + VIEW_W + 20; c++) {
+        uint32_t h = hash(c, 36);
+        int world = c * 150 + 40 + (h >> 4) % 70, x = world - cam, y = KERB + 1;
+        int near = world - floor_div(world + 20, SIGN_PX) * SIGN_PX;
+        if (h % 4 == 0 || near < 100) continue; /* clear of signs and obelisk */
+        int kind = (h >> 12) % 3, cloth = RED + (h >> 16) % 4;
+        static const char *const names[3] = { "PUSO", "MANGO", "ISDA" };
+
+        rect(x + 13, y - 31, 1, 22, paint[STEEL]); /* umbrella */
+        for (int i = 0; i < 5; i++) {
+            int half = 5 + i * 3;
+            rect(x + 13 - half, y - 33 + i, half * 2 + 1, 1, paint[cloth]);
+            rect(x + 13 - half / 3, y - 33 + i, half * 2 / 3 + 1, 1, paint[WHITE]);
+        }
+        roof_snow(x + 5, y - 33, 17);
+        rect(x + 18, y - 23, 3, 4, paint[SKIN]); /* the vendor */
+        rect(x + 17, y - 24, 5, 2, paint[OCHRE]);
+        rect(x + 17, y - 19, 5, 8, paint[RED + (h >> 19) % 5]);
+
+        rect(x, y - 11, 27, 9, paint[WOODEN]);
+        rect(x, y - 11, 27, 1, shade[WOODEN]);
+        rect(x + 2, y - 2, 2, 3, shade[WOODEN]);
+        rect(x + 23, y - 2, 2, 3, shade[WOODEN]);
+        rect(x + 2, y - 9, 23, 7, paint[WHITE]);
+        text_center(x + 13, y - 8, names[kind], 1, paint[RED]);
+        for (int i = 0; i < 5; i++) {
+            if (kind == 0) { /* hanging rice in woven palm leaves */
+                int px0 = x + 3 + i * 3, py = y - 24 + i % 2 * 2;
+                rect(px0, y - 28, 1, py - y + 28, shade[LEAFY]);
+                rect(px0 - 1, py + 1, 3, 2, paint[LEAFY]);
+                px(px0, py, paint[LEAFY]); px(px0, py + 3, paint[OCHRE]);
+            } else if (kind == 1) {
+                rect(x + 1 + i * 3, y - 13, 3, 2, paint[i % 3 ? OCHRE : ORANGE]);
+                rect(x + 2 + i * 3, y - 15, 3, 2, paint[OCHRE]);
+            } else {
+                rect(x + 1 + i * 3, y - 13 + i % 2, 3, 1, paint[STEEL]);
+                px(x + 1 + i * 3, y - 12, paint[PALE_BLUE]);
+            }
+        }
+    }
+}
+
+/* The Colon Obelisk, marking the oldest street in the country. It comes round
+ * again every 400 m, as the street never ends. */
+static void draw_obelisk(int cam) {
+    const int every = 8 * SIGN_PX;
+    int s = floor_div(cam + VIEW_W, every);
+    int x = s * every + 66 - cam, y = KERB + 1;
+    if (x > VIEW_W + 24) x -= every;
+    if (x < -24) return;
+    for (int i = 0; i < 52; i++) { /* tapering shaft */
+        int half = 3 + i / 13;
+        rect(x - half, y - 66 + i, half * 2 + 1, 1, paint[CREAM]);
+        rect(x + half - 1, y - 66 + i, 2, 1, shade[CREAM]);
+    }
+    for (int i = 0; i < 4; i++) rect(x - i, y - 70 + i, i * 2 + 1, 1, paint[CREAM]);
+    rect(x - 3, y - 50, 6, 9, paint[WOODEN]); /* bronze plaque */
+    for (int i = 0; i < 3; i++) rect(x - 2, y - 48 + i * 2, 4, 1, paint[OCHRE]);
+    rect(x - 19, y - 14, 39, 10, paint[CONCRETE]);
+    rect(x - 19, y - 14, 39, 1, paint[WHITE]);
+    rect(x - 22, y - 4, 45, 5, shade[CONCRETE]);
+    rect(x - 22, y - 4, 45, 1, paint[CONCRETE]);
+    text_center(x, y - 11, "COLON ST", 1, pal[TYRE]);
+    roof_snow(x - 19, y - 14, 39);
+}
 
 static void draw_signs(int cam) {
     int first = floor_div(cam - 20, SIGN_PX);
@@ -565,10 +939,10 @@ static void draw_signs(int cam) {
         if (s) snprintf(label, sizeof label, "%dM", s * (SIGN_PX / PX_PER_M));
         else strcpy(label, "GO");
         int w = text_width(label) + 6;
-        rect(x - 1, GROUND - 16, 2, 15, pal[TRUNK]);
-        rect(x - w / 2 - 1, GROUND - 26, w + 2, 11, pal[TRUNK]);
-        rect(x - w / 2, GROUND - 25, w, 9, pal[WOOD]);
-        text_center(x, GROUND - 23, label, 1, pal[TRUNK]);
+        rect(x - 1, KERB - 25, 2, 26, paint[STEEL]);
+        rect(x - w / 2 - 1, KERB - 35, w + 2, 11, sign[WHITE]);
+        rect(x - w / 2, KERB - 34, w, 9, sign[GREEN]);
+        text_center(x, KERB - 32, label, 1, sign[WHITE]);
     }
 }
 
@@ -616,12 +990,12 @@ static void draw_tornado(void) {
         int c = (int)(cx + sinf(g.anim * .05f + 4) * 7 - 14);
         for (int i = 0; i < 6; i++) {
             int s = (int)(wave(g.anim * .11f + i * 1.3f) * 12);
-            disc(c + s, base - 1 - i % 3, 2 + i % 2, i & 1 ? pal[DIRT_DARK] : storm_lit);
+            disc(c + s, base - 1 - i % 3, 2 + i % 2, i & 1 ? pal[SHADOW] : storm_lit);
         }
         for (int i = 0; i < 16; i++) { /* debris circling the foot */
             float a = g.anim * (.08f + i % 4 * .015f) + i * 2.1f;
             int r = 10 + i % 5 * 4;
-            px(c + (int)(wave(a + PI / 2) * r), base - 4 - i * 2 + (int)(wave(a) * 3), pal[TRUNK]);
+            px(c + (int)(wave(a + PI / 2) * r), base - 4 - i * 2 + (int)(wave(a) * 3), pal[WIRE]);
         }
     }
 }
@@ -679,11 +1053,11 @@ static void draw_falling(int cam) {
     }
 }
 
-/* ---- the stickman ----------------------------------------------------- */
+/* ---- walking ---------------------------------------------------------- */
 
 /* Two-bone limb: finds the middle joint and draws both halves. */
 static void limb(float x0, float y0, float x1, float y1, float len, int bend,
-                 uint16_t c) {
+                 uint16_t c, uint16_t c2) {
     float dx = x1 - x0, dy = y1 - y0;
     float d = sqrtf(dx * dx + dy * dy);
     if (d < 0.01f) d = 0.01f;
@@ -695,65 +1069,221 @@ static void limb(float x0, float y0, float x1, float y1, float len, int bend,
     float k = sqrtf(fmaxf(0, len * len - d * d / 4)) * bend;
     float mx = (x0 + x1) / 2 + dy / d * k, my = (y0 + y1) / 2 - dx / d * k;
     line(x0, y0, mx, my, c);
-    line(mx, my, x1, y1, c);
+    line(mx, my, x1, y1, c2);
 }
 
 /* Legs only reach so far; beyond that he takes faster steps instead. */
 static float stride_for(float speed) { return fminf(4.5f + speed * 3.0f, 9.5f); }
 
-static void draw_stickman(int x) {
-    float v = fabsf(g.speed);
+/* ---- characters ------------------------------------------------------- */
+
+enum { STICKMAN, SURVIVOR, BOSS, CYBORG, ROCKER, SKATER, NCHARS };
+enum { C_SKIN, C_HAIR, C_TOP, C_TRIM, C_SLEEVE, C_ARM, C_HAND, C_LEGS, C_SHOES, NCLOTHES };
+
+static const struct { const char *name; uint32_t c[NCLOTHES]; } cast[NCHARS] = {
+    /*               skin      hair      top       trim      sleeve    forearm   hand      legs      shoes */
+    { "STICKMAN", { 0 } },
+    { "SURVIVOR", { 0xF59374, 0x915C4A, 0x7A8760, 0x774837, 0x87946D, 0xF59374, 0xF59374, 0xDA9461, 0x774837 } },
+    { "BOSS",     { 0xF59374, 0x2E1A1A, 0xFAFAFA, 0x00A078, 0xFAFAFA, 0xFAFAFA, 0xF59374, 0xF0F0F0, 0x3A3A42 } },
+    { "CYBORG",   { 0xF59374, 0xE2472B, 0x34343C, 0xB7CDDB, 0x34343C, 0xF59374, 0xF59374, 0x1F6090, 0xF4F4F4 } },
+    { "ROCKER",   { 0xF59374, 0x2E1A1A, 0x34343C, 0x3BBB98, 0xEA3032, 0xEA3032, 0xF59374, 0x3C3C46, 0xEA3032 } },
+    { "SKATER",   { 0xF59374, 0x6A2418, 0xF2634A, 0xFFFFFF, 0xFAFAFA, 0xF59374, 0x34343C, 0x1F6090, 0x3BBB98 } },
+};
+
+typedef struct {
+    float speed, phase, height, rise;
+    int facing, breathe;
+    int bright; /* in a menu: daylight, and a white stickman */
+} Pose;
+
+/* A colour under the light of the hour, but never too dark to follow. */
+static uint16_t cloth(uint32_t rgb, float k, int bright) {
+    float c[3];
+    mix(rgb, rgb, 0, c);
+    for (int i = 0; i < 3; i++) c[i] *= k * (bright ? 1 : .45f + .55f * hour_light[i]);
+    return pack3(c);
+}
+
+/* Parts of a head, measured forwards from its centre. */
+static struct { int x, y, f; } head;
+
+static void face(int u, int v, int w, int h, uint16_t c) {
+    rect(head.f > 0 ? head.x + u : head.x - u - w + 1, head.y + v, w, h, c);
+}
+
+static void draw_head(int who, const uint16_t *c, int bright) {
+    const uint16_t dark = cloth(0x231010, 1, 1), metal = cloth(0x87A3BA, 1, bright);
+    /* Half of the cyborg is a machine: the side seen when walking left. */
+    const int machine = who == CYBORG && head.f < 0;
+    const uint16_t hair = machine ? metal : c[C_HAIR];
+
+    if (who == ROCKER || (who == CYBORG && !machine)) face(-6, -2, 4, 9, hair);
+    disc(head.x, head.y, 4, machine ? metal : c[C_SKIN]);
+    face(5, 1, 1, 1, machine ? metal : c[C_SKIN]); /* nose */
+    face(-3, -5, 7, 1, hair);
+    face(-4, -4, 9, 2, hair);
+    face(-5, -3, 4, 5, hair);
+    face(3, -2, 2, 1, hair); /* fringe */
+    if (!machine) face(-1, 0, 1, 2, cloth(0xD97A5C, 1, bright)); /* ear */
+    face(3, 0, 1, 2, dark); /* eye */
+    switch (who) {
+    case SURVIVOR: /* full beard */
+        face(-1, 2, 5, 2, hair);
+        face(0, 4, 4, 1, hair);
+        break;
+    case BOSS: face(2, 2, 4, 1, hair); break; /* moustache */
+    case ROCKER: face(1, -4, 3, 2, c[C_TRIM]); break; /* dyed lock */
+    case SKATER: face(3, 4, 1, 1, hair); break;
+    case CYBORG:
+        if (machine) {
+            face(2, -1, 3, 4, cloth(0x56799A, 1, bright));
+            face(3, 0, 1, 2, cloth(0xFFFFFF, 1, 1)); /* lit eye */
+            face(-3, 0, 3, 1, cloth(0x56799A, 1, bright)); /* bolt */
+            face(1, -5, 4, 3, c[C_HAIR]);
+        } else {
+            face(4, -3, 1, 6, metal);
+            face(3, 2, 1, 1, cloth(0xF04858, 1, bright));
+        }
+    }
+}
+
+static void draw_torso(int who, float x, float hip_y, float neck_x, float neck_y,
+                       int f, const uint16_t *c, int bright) {
+    int top = (int)floorf(neck_y), rows = (int)floorf(hip_y + 1.5f) - top;
+    const uint16_t back = cloth(cast[who].c[C_TOP], .76f, bright);
+    const int machine = who == CYBORG && f < 0;
+    for (int i = 0; i < rows; i++) {
+        int cx = (int)floorf(neck_x + (x - neck_x) * i / rows + .5f) - 2, y = top + i;
+        rect(cx, y, 6, 1, machine ? c[C_TRIM] : c[C_TOP]);
+        px(f > 0 ? cx : cx + 5, y, machine ? cloth(0x87A3BA, 1, bright) : back);
+        int front = f > 0 ? cx + 5 : cx, mid = f > 0 ? cx + 3 : cx + 2;
+        switch (who) {
+        case SURVIVOR: /* strap across the chest, and a belt */
+            px(f > 0 ? cx + 5 - i * 5 / rows : cx + i * 5 / rows, y, c[C_TRIM]);
+            px(f > 0 ? cx + 4 - i * 5 / rows : cx + 1 + i * 5 / rows, y, c[C_TRIM]);
+            if (i == rows - 1) rect(cx, y, 6, 1, c[C_TRIM]);
+            break;
+        case BOSS: /* green lapels, black belt */
+            if (i < 5) px(front, y, c[C_TRIM]);
+            if (i < 3) px(mid + f, y, c[C_TRIM]);
+            if (i == rows - 1) rect(cx, y, 6, 1, c[C_SHOES]);
+            break;
+        case CYBORG: px(front, y, machine ? c[C_TOP] : c[C_TRIM]); break;
+        case ROCKER: /* a little heart */
+            if (i == 3) { px(mid - 1, y, c[C_TRIM]); px(mid + 1, y, c[C_TRIM]); }
+            if (i == 4) rect(mid - 1, y, 3, 1, c[C_TRIM]);
+            if (i == 5) px(mid, y, c[C_TRIM]);
+            if (i == rows - 1) rect(cx, y, 6, 1, cloth(0x999999, 1, bright));
+            break;
+        case SKATER: /* a little skull */
+            if (i == 3 || i == 4) rect(mid - 1, y, 3, 1, c[C_TRIM]);
+            if (i == 5) px(mid, y, c[C_TRIM]);
+            break;
+        }
+    }
+}
+
+static void draw_walker(int who, int x, int floor_y, const Pose *p) {
+    float v = fabsf(p->speed);
     float move = v > WALK_SPEED ? 1 : v / WALK_SPEED;              /* 0..1 */
     float run = clamp01((v - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
-    int air = g.height > 0;
+    int air = p->height > 0;
     float stride = stride_for(v) * move, lift = (3 + 3 * run) * move;
-    int f = g.facing;
-    uint16_t ink = pal[INK];
-    int floor_y = GROUND + 5;
+    int f = p->facing;
+    uint16_t ink = p->bright ? pack(232, 236, 255) : pal[INK];
+    uint16_t c[NCLOTHES], far[NCLOTHES];
+    for (int i = 0; who && i < NCLOTHES; i++) {
+        c[i] = cloth(cast[who].c[i], 1, p->bright);
+        far[i] = cloth(cast[who].c[i], .72f, p->bright);
+    }
+    if (who == CYBORG) { /* one metal arm */
+        uint16_t *m = f > 0 ? far : c;
+        m[C_SLEEVE] = m[C_ARM] = m[C_HAND] = cloth(0x87A3BA, f > 0 ? .8f : 1, p->bright);
+    }
 
-    int shade = 7 - (int)(g.height / 14); /* shadow shrinks as he rises */
-    rect(x - shade, floor_y + 1, shade * 2 + 1, 1, pal[DIRT_DARK]);
-    rect(x - shade + 2, floor_y + 2, shade * 2 - 3, 1, pal[DIRT_DARK]);
-    floor_y -= (int)(g.height + 0.5f);
+    if (!p->bright) {
+        int dark = 7 - (int)(p->height / 14); /* shadow shrinks as he rises */
+        rect(x - dark, floor_y + 1, dark * 2 + 1, 1, pal[SHADOW]);
+        rect(x - dark + 2, floor_y + 2, dark * 2 - 3, 1, pal[SHADOW]);
+    }
+    floor_y -= (int)(p->height + 0.5f);
 
-    float bob = fabsf(sinf(g.phase * 2 * PI)) * (1 + run) * move;
-    if (move < 0.05f) bob = (g.frame / 40) & 1 ? 0.6f : 0; /* breathing */
+    float bob = fabsf(sinf(p->phase * 2 * PI)) * (1 + run) * move;
+    if (move < 0.05f) bob = p->breathe ? 0.6f : 0;
     if (air) bob = 0;
     float hip_y = floor_y - 12 + run - bob;
     float neck_x = x + f * (run * 3 + move), neck_y = hip_y - 10;
 
+    float foot_x[2], foot_y[2], hand_x[2], hand_y[2];
     for (int i = 0; i < 2; i++) {
         /* Planted feet slide back at exactly ground speed, then swing over. */
-        float p = g.phase + i * 0.5f, off, up = 0;
-        p -= floorf(p);
-        if (p < 0.5f) off = stride * (1 - 4 * p);
+        float t = p->phase + i * 0.5f, off, up = 0;
+        t -= floorf(t);
+        if (t < 0.5f) off = stride * (1 - 4 * t);
         else {
-            float s = (p - 0.5f) * 2;
+            float s = (t - 0.5f) * 2;
             off = stride * (2 * s - 1);
             up = sinf(s * PI) * lift;
         }
         if (air) { /* legs split, knees up on the way up */
             off = i ? -5 : 6;
-            up = (i ? 1 : 4) + (g.rise > 0 ? 2 : 0);
+            up = (i ? 1 : 4) + (p->rise > 0 ? 2 : 0);
         } else if (move < 1) off += (i ? -2 : 2) * (1 - move); /* stand feet apart */
-        float foot_x = x + f * off, foot_y = floor_y - up;
-        limb(x, hip_y, foot_x, foot_y, 7, f, ink);
-        px((int)floorf(foot_x + 0.5f) + (f > 0 ? 2 : -1),
-           (int)floorf(foot_y + 0.5f), ink); /* toe */
+        foot_x[i] = x + f * off;
+        foot_y[i] = floor_y - up;
 
-        /* Each arm swings against its leg. */
+        /* Each arm swings against its leg, or is thrown up and out. */
         float swing = -off * 1.05f;
-        if (air) /* arms thrown up and out */
-            limb(neck_x, neck_y + 2, neck_x + (i ? -7 : 7),
-                 neck_y - (g.rise > 0 ? 3 : 0), 5, i ? 1 : -1, ink);
-        else limb(neck_x, neck_y + 2, neck_x + f * (swing + run * 2),
-             neck_y + 11 - run * 4 - fabsf(swing) * 0.2f, 5, -f, ink);
+        hand_x[i] = air ? neck_x + (i ? -7 : 7) : neck_x + f * (swing + run * 2);
+        hand_y[i] = air ? neck_y - (p->rise > 0 ? 3 : 0)
+                        : neck_y + 11 - run * 4 - fabsf(swing) * 0.2f;
     }
-    line(x, hip_y, neck_x, neck_y, ink);
+
     int hx = (int)floorf(neck_x + 0.5f) + (f > 0 ? 1 : 0);
     int hy = (int)floorf(neck_y + 0.5f) - 4;
-    disc(hx, hy, 4, ink);
-    px(hx + f * 2, hy - 1, night > 0.35f ? pal[SKY_TOP] : pal[SNOW]); /* eye */
+
+    if (who == STICKMAN) {
+        for (int i = 0; i < 2; i++) {
+            limb(x, hip_y, foot_x[i], foot_y[i], 7, f, ink, ink);
+            px((int)floorf(foot_x[i] + 0.5f) + (f > 0 ? 2 : -1),
+               (int)floorf(foot_y[i] + 0.5f), ink); /* toe */
+            limb(neck_x, neck_y + 2, hand_x[i], hand_y[i], 5,
+                 air ? (i ? 1 : -1) : -f, ink, ink);
+        }
+        line(x, hip_y, neck_x, neck_y, ink);
+        disc(hx, hy, 4, ink);
+        px(hx + f * 2, hy - 1, p->bright ? pack(20, 22, 40)
+           : night > 0.35f ? pal[SKY_TOP] : pal[SNOW]); /* eye */
+        return;
+    }
+
+    /* Everyone else is dressed: far limbs first, near arm last. */
+    for (int i = 1; i >= 0; i--) {
+        const uint16_t *k = i ? far : c;
+        if (i) {
+            limb(neck_x, neck_y + 2, hand_x[i], hand_y[i], 5, air ? 1 : -f, k[C_SLEEVE], k[C_ARM]);
+            rect((int)floorf(hand_x[i] + .5f), (int)floorf(hand_y[i] + .5f), 2, 2, k[C_HAND]);
+        }
+        limb(x - 1, hip_y, foot_x[i] - 1, foot_y[i] - 1, 7, f, k[C_LEGS], k[C_LEGS]);
+        limb(x, hip_y, foot_x[i], foot_y[i] - 1, 7, f, k[C_LEGS], k[C_LEGS]);
+        int sx = (int)floorf(foot_x[i] + .5f) - 1, sy = (int)floorf(foot_y[i] + .5f);
+        rect(f > 0 ? sx : sx - 1, sy - 1, 4, 2, k[C_SHOES]);
+        px(f > 0 ? sx + 4 : sx - 2, sy, who >= ROCKER ? cloth(0xF4F4F4, 1, p->bright) : k[C_SHOES]);
+    }
+    draw_torso(who, x, hip_y, neck_x, neck_y, f, c, p->bright);
+    head.x = hx; head.y = hy; head.f = f;
+    draw_head(who, c, p->bright);
+    limb(neck_x, neck_y + 2, hand_x[0], hand_y[0], 5, air ? -1 : -f,
+         who == BOSS || who == CYBORG || who == ROCKER ? cloth(cast[who].c[C_SLEEVE], .88f, p->bright)
+         : c[C_SLEEVE], c[C_ARM]);
+    if (who == CYBORG && f < 0)
+        limb(neck_x, neck_y + 2, hand_x[0], hand_y[0], 5, air ? -1 : -f, c[C_SLEEVE], c[C_ARM]);
+    rect((int)floorf(hand_x[0] + .5f), (int)floorf(hand_y[0] + .5f), 2, 2, c[C_HAND]);
+}
+
+static void draw_player(int x) {
+    const Pose p = { g.speed, g.phase, g.height, g.rise, g.facing, (g.frame / 40) & 1, 0 };
+    draw_walker(ui.who, x, GROUND + 12, &p);
 }
 
 /* ---- mod menu --------------------------------------------------------- */
@@ -876,6 +1406,13 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 2.0.0", {
+        "NEW MAP: COLON STREET, CEBU CITY",
+        "SHOPS, POWER LINES AND BANDERITAS",
+        "JEEPNEYS, TAXIS AND MOTORBIKES",
+        "FOOD STALLS AND THE COLON OBELISK",
+        "5 NEW CHARACTERS IN THE MAIN MENU",
+        "SIGNS AND WINDOWS LIGHT UP AT NIGHT" } },
     { "VERSION 1.3.2", {
         "NEW REBORN GAMING ICON",
         "GAME TITLE ON THE PSP MENU PICTURE" } },
@@ -941,17 +1478,26 @@ static void ui_update(const Input *in) {
     int step;
     switch (ui.screen) {
     case MAIN_MENU:
-        navigate(in, &ui.row, 3);
+        navigate(in, &ui.row, 4);
         if (!in->cross && !in->start) break;
         if (ui.row == 0) {
             new_walk();
             go_to(PLAYING, 0);
-        } else go_to(ui.row == 1 ? OPTIONS : ABOUT, 0);
+        } else if (ui.row == 1) go_to(CHARACTERS, ui.row);
+        else go_to(ui.row == 2 ? OPTIONS : ABOUT, 0);
+        break;
+    case CHARACTERS:
+        step = navigate(in, &ui.row, 1);
+        if (step) {
+            ui.who = wrap(ui.who + step, NCHARS);
+            audio.blips++;
+        }
+        if (in->circle || in->cross) go_to(MAIN_MENU, 1);
         break;
     case OPTIONS:
         step = navigate(in, &ui.row, NOPTIONS);
         if (step) option_change(step);
-        if (in->circle || (in->cross && ui.row == O_BACK)) go_to(MAIN_MENU, 1);
+        if (in->circle || (in->cross && ui.row == O_BACK)) go_to(MAIN_MENU, 2);
         else if (in->cross && ui.row == O_CONTROLS) go_to(CONTROLS, 0);
         else if (in->cross) option_change(1);
         break;
@@ -964,7 +1510,7 @@ static void ui_update(const Input *in) {
             ui.version = wrap(ui.version + step, NVERSIONS);
             audio.blips++;
         }
-        if (in->circle || in->cross) go_to(MAIN_MENU, 2);
+        if (in->circle || in->cross) go_to(MAIN_MENU, 3);
         break;
     }
 }
@@ -972,15 +1518,28 @@ static void ui_update(const Input *in) {
 static void draw_ui(void) {
     const int x = 24, y = 10, w = 192, h = 116, mid = VIEW_W / 2;
     if (ui.screen == MAIN_MENU) {
-        static const char *const items[3] = { "PLAY", "OPTIONS", "ABOUT" };
+        static const char *const items[4] = { "PLAY", "CHARACTER", "OPTIONS", "ABOUT" };
         title(mid, 14, "STICKWALK", 4);
-        for (int i = 0; i < 3; i++)
-            outlined(mid, 43 + i * 13, items[i], 2, i == ui.row ? GOLD : EDGE);
-        int half = text_width(items[ui.row]) + 8, ry = 43 + ui.row * 13;
+        for (int i = 0; i < 4; i++)
+            outlined(mid, 40 + i * 12, items[i], 2, i == ui.row ? GOLD : EDGE);
+        int half = text_width(items[ui.row]) + 8, ry = 40 + ui.row * 12;
         outlined(mid - half, ry, ">", 2, GOLD);
         outlined(mid + half, ry, "<", 2, GOLD);
         outlined(mid, 127, "UP-DOWN: CHOOSE   X: SELECT", 1, EDGE);
         text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
+    } else if (ui.screen == CHARACTERS) {
+        panel(x - 12, y, w + 24, h, "CHOOSE YOUR CHARACTER");
+        for (int i = 0; i < NCHARS; i++) {
+            int cx = x + 6 + i * 36, on = i == ui.who;
+            if (on) {
+                rect(cx - 16, y + 24, 33, 46, GOLD);
+                rect(cx - 15, y + 25, 31, 44, pack(58, 64, 110));
+            }
+            Pose p = { on ? WALK_SPEED : 0, on ? (g.anim % 48) / 48.0f : 0, 0, 0, 1, 0, 1 };
+            draw_walker(i, cx, y + 64, &p);
+        }
+        text_center(mid, y + 80, cast[ui.who].name, 2, GOLD);
+        text_center(mid, y + h - 9, "LEFT-RIGHT: CHOOSE   X: SELECT", 1, DIM);
     } else if (ui.screen == OPTIONS) {
         static const char *const names[NOPTIONS] = {
             "CHEATS", "FRAME RATE", "SHOW FPS", "CONTROLS GUIDE", "BACK" };
@@ -1237,13 +1796,19 @@ void game_draw(uint16_t *canvas) {
     draw_overcast(cam >> 4);
     draw_bolt();
     draw_mountains(cam >> 3);
-    draw_hills(cam >> 2);
-    draw_tornado();
-    draw_trees(cam >> 1);
+    draw_skyline(cam >> 2);
+    draw_buildings(cam);
     draw_ground(cam);
+    draw_people(cam);
+    draw_wires(cam);
+    draw_tornado();
+    draw_traffic(cam, 0);
+    draw_traffic(cam, 1);
+    draw_stalls(cam);
+    draw_obelisk(cam);
     draw_signs(cam);
     draw_fog(cam);
-    draw_stickman(man_x);
+    draw_player(man_x);
     draw_falling(cam);
 
     if (ui.screen != PLAYING) {

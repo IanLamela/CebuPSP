@@ -8,7 +8,7 @@
 #include "game.h"
 #include "audio.h"
 
-PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 3);
+PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 2, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define SCR_W 480

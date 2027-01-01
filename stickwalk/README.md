@@ -1,10 +1,11 @@
 # StickWalk
 
-A pixel-art stickman walking an endless straight road, for the PSP.
+A pixel-art walk down an endless Colon Street, Cebu City, for the PSP.
 
 ![StickWalk in motion](screenshots/stickwalk.gif)
 
-**Tested on a real PSP-3000 with ARK-5**, and on the PPSSPP emulator.
+Versions up to 1.3.1 were **tested on a real PSP-3000 with ARK-5**. Version
+2.0.0 has not been tried on a real PSP yet.
 
 More pictures are on the [front page](../README.md).
 
@@ -33,6 +34,8 @@ It also runs in PPSSPP: open `EBOOT.PBP`.
 ## Main menu
 
 - **Play** starts a new walk.
+- **Character**: pick who walks: Stickman, Survivor, Boss, Cyborg, Rocker or
+  Skater. It goes back to Stickman when you quit.
 - **Options**: allow cheats or not (the mod menu), 60 or 30 fps, show FPS, and
   a controls guide. The game runs at the same speed at either frame rate.
   Options go back to normal when you quit.
