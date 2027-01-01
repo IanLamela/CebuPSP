@@ -1,5 +1,9 @@
 # StickWalk version history
 
+## 2.1.2 - 2027-01-01
+
+- The background picture in the PSP menu now shows Colon Street
+
 ## 2.1.1 - 2027-01-01
 
 - Walking is forward only: pressing left no longer turns you round

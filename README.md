@@ -4,8 +4,8 @@ Practice making PSP games using Claude Opus 5.6
 
 ## StickWalk
 
-A pixel-art stickman walking an endless road, for the PSP.
-**60 FPS mode · 7 kinds of weather · Mod menu · Tested on a real PSP-3000**
+A pixel-art walk down an endless Colon Street, Cebu City, for the PSP.
+**60 FPS mode · 6 characters · 10 kinds of weather · Saves your walk · Mod menu**
 
 ![StickWalk in motion](stickwalk/screenshots/stickwalk.gif)
 
@@ -20,11 +20,12 @@ graph to check it yourself: it shows every frame and counts stutters.
 
 ![60 FPS in a snowstorm, with the live frame time graph](stickwalk/screenshots/60fps-snowstorm.png)
 
-- Each frame has 16.7 ms to hit 60 FPS. StickWalk needs about 1.4 ms in clear
-  weather and 2.3 ms in a tornado (timed in PPSSPP).
+- Each frame has 16.7 ms to hit 60 FPS. StickWalk needs about 2.0 ms in clear
+  weather and 3.1 ms in a tornado (timed in PPSSPP).
 - Prefer 30 FPS? Switch in Options. The game runs at the same speed.
 
-**Tested on the PPSSPP emulator and a real PSP-3000.**
+**Version 2 is tested on the PPSSPP emulator. Version 1.3.1 was also tested on a
+real PSP-3000.**
 
 ### Compatibility
 
@@ -32,7 +33,7 @@ Needs a PSP with custom firmware 5.00 or newer, or the PPSSPP emulator.
 
 | System | Status |
 | --- | --- |
-| **PSP-3000 with ARK-5** | **Tested on the real console** |
+| PSP-3000 with ARK-5 | Version 1.3.1 tested on the real console, version 2 not yet |
 | PPSSPP | Tested (1.20.3) |
 | ARK-4, PRO, ME and LME on 6.60 or 6.61 | Should work, not tested yet |
 | PS Vita with Adrenaline | Should work, not tested yet |
@@ -44,6 +45,24 @@ It should also run on the other PSP models: 1000, 2000, Go and Street.
 Did you try it on something else? Please
 [tell us](https://github.com/IanLamela/CebuPSP/issues) your PSP model, your
 firmware and whether it worked.
+
+### Colon Street
+
+Walk past old shops, tangled power lines and banderitas, with jeepneys and taxis
+going by and stalls selling puso, mangoes and fish. The Colon Obelisk stands at
+the start, and comes round again every 400 m.
+
+### Choose your character
+
+![The six characters](stickwalk/screenshots/characters.png)
+
+### Save and continue
+
+Press START, then Square, to save your walk. Continue it from the main menu.
+
+| Saving | Continue |
+| --- | --- |
+| ![Saving the walk](stickwalk/screenshots/saving.png) | ![Continue in the main menu](stickwalk/screenshots/continue.png) |
 
 ### Gameplay
 
@@ -59,7 +78,7 @@ Press **L + Up** while playing to change speed, jump distance, time and weather.
 | --- | --- |
 | ![Mod menu](stickwalk/screenshots/mod-menu.png) | ![Live FPS graph](stickwalk/screenshots/fps-graph.png) |
 
-### All 7 kinds of weather
+### All 10 kinds of weather
 
 ![Every kind of weather in motion](stickwalk/screenshots/weather.gif)
 
@@ -70,6 +89,10 @@ Press **L + Up** while playing to change speed, jump distance, time and weather.
 | Snow | Snowstorm |
 | --- | --- |
 | ![Snow](stickwalk/screenshots/snow.png) | ![Snowstorm](stickwalk/screenshots/snowstorm.png) |
+
+| Light rain | Medium rain | Heavy rain |
+| --- | --- | --- |
+| ![Light rain](stickwalk/screenshots/light-rain.png) | ![Medium rain](stickwalk/screenshots/medium-rain.png) | ![Heavy rain](stickwalk/screenshots/heavy-rain.png) |
 
 | Storm | Tornado |
 | --- | --- |

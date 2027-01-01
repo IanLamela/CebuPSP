@@ -1429,6 +1429,7 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 2.1.2", { "COLON STREET ON THE PSP MENU PICTURE" } },
     { "VERSION 2.1.1", { "WALKING IS FORWARD ONLY" } },
     { "VERSION 2.1.0", {
         "SAVE YOUR WALK FROM THE PAUSE SCREEN",
