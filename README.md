@@ -26,6 +26,25 @@ graph to check it yourself: it shows every frame and counts stutters.
 
 *Captured and measured in the PPSSPP emulator; a real PSP may differ.*
 
+### Compatibility
+
+Needs a PSP with custom firmware 5.00 or newer, or the PPSSPP emulator.
+
+| System | Status |
+| --- | --- |
+| ARK-5 | Tested on a real PSP |
+| PPSSPP | Tested (1.20.3) |
+| ARK-4, PRO, ME and LME on 6.60 or 6.61 | Should work, not tested yet |
+| PS Vita with Adrenaline | Should work, not tested yet |
+| Older custom firmware, 5.00 M33 or 5.50 GEN | May work, not tested yet |
+| Official firmware without custom firmware | Does not work |
+
+It should run on every PSP model: 1000, 2000, 3000, Go and Street.
+
+Did you try it on something else? Please
+[tell us](https://github.com/IanLamela/CebuPSP/issues) your PSP model, your
+firmware and whether it worked.
+
 ### Gameplay
 
 | Main menu | Jumping |
