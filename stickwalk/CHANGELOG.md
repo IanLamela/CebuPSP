@@ -1,21 +1,25 @@
 # StickWalk version history
 
-## 1.3.1 - not released yet
+## 1.3.1 - 2027-01-01
 
+- Main menu with Play, Options and About
+- Options: allow cheats or not, 30 or 60 fps, show FPS, and a controls guide
+- About: the author and what changed in each version
+- The pause screen can go back to the main menu
 - Faster drawing throughout, for a steady 60 fps
 - Lighter snow, snowstorm, rain, fog and tornado
 
-## 1.3.0 - not released yet
+## 1.3.0 - first public in 1.3.1
 
 - Live frame time graph: SHOW FPS can now be off, number or graph. The graph
   marks every stutter in red and counts them.
 
-## 1.2.0 - not released yet
+## 1.2.0 - first public in 1.3.1
 
 - FPS counter in the mod menu, showing the frame rate and how hard the PSP is
   working
 
-## 1.1.0 - 2027-01-01
+## 1.1.0 - first public in 1.3.1
 
 - Jump with X. Auto-walk moved from X to Circle.
 - Mod menu, opened with L + Up, which stops the stickman while you choose:

@@ -22,7 +22,8 @@ typedef struct {
 
 void game_init(void);
 void game_update(const Input *in); /* one 60 Hz step */
-int game_idle(void); /* paused or in the mod menu */
+int game_idle(void); /* paused or in a menu */
+int game_fps(void);  /* the chosen frame rate, 60 or 30 */
 /* For the FPS counter, once per frame, in microseconds: how long the last frame
  * stayed on screen, and how much of that was spent working. */
 void game_frame_time(unsigned shown, unsigned work);

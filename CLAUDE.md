@@ -10,6 +10,9 @@ programmer: explain things in plain words, without git jargon.
   - Small fix or tweak: 1.0.0 -> 1.0.1
   - New feature: 1.0.1 -> 1.1.0
   - Huge change: 1.1.0 -> 2.0.0
+- If the owner asks to keep the current number, keep it and add the changes to
+  that version's entry.
+- Update the in-game change log too (`versions` in `stickwalk/src/game.c`).
 - Add each version to the game's `CHANGELOG.md` in the same commit.
 - Rebuild `EBOOT.PBP` and the `-PSP.zip` in the same commit, so the
   download always matches the source.

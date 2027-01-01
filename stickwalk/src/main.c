@@ -95,7 +95,12 @@ static void present(unsigned start) {
     sceGuFinish();
     sceGuSync(0, 0);
     unsigned done = sceKernelGetSystemTimeLow();
-    sceDisplayWaitVblankStart();
+    /* The screen refreshes 60 times a second; at 30 fps skip every other one. */
+    static unsigned last_refresh;
+    const unsigned refreshes = 60 / game_fps();
+    do sceDisplayWaitVblankStart();
+    while (sceDisplayGetVcount() - last_refresh < refreshes);
+    last_refresh = sceDisplayGetVcount();
     static unsigned last;
     unsigned now = sceKernelGetSystemTimeLow();
     if (last) game_frame_time(now - last, done - start);
@@ -144,6 +149,10 @@ int main(void) {
         if (!game_idle()) scePowerTick(PSP_POWER_TICK_ALL);
 
         game_update(&in);
+        if (game_fps() == 30) { /* two steps a frame keep the same speed */
+            in.cross = in.circle = in.triangle = in.start = 0;
+            game_update(&in);
+        }
         game_draw(canvas);
         present(start);
     }

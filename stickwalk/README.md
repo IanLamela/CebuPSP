@@ -19,10 +19,18 @@ It also runs in PPSSPP: open `EBOOT.PBP`.
 | R or Square (hold) | Run |
 | X | Jump |
 | Circle | Auto-walk on / off (starts on) |
-| L + Up | Mod menu |
+| L + Up | Mod menu, if cheats are allowed |
 | Triangle | Music on / off |
-| START | Pause |
+| START | Pause, then Circle for the main menu |
 | HOME | Quit |
+
+## Main menu
+
+- **Play** starts a new walk.
+- **Options**: allow cheats or not (the mod menu), 60 or 30 fps, show FPS, and
+  a controls guide. The game runs at the same speed at either frame rate.
+  Options go back to normal when you quit.
+- **About**: the author and what changed in each version.
 
 ## Mod menu
 
@@ -42,7 +50,7 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 ### FPS number and graph
 
 - **FPS** is the real frame rate. **LOAD** is how much of its time the busiest
-  recent frame used: below 100% means a steady 60 fps.
+  recent frame used: below 100% means a steady frame rate.
 - The graph scrolls left, one column per frame. Green is work, turning yellow
   when it gets close to the limit, and the dim part above is waiting for the
   screen. A tall red column is a stutter: that frame stayed up too long.

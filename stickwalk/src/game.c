@@ -50,14 +50,25 @@ static struct {
     int weather;
     int show_fps; /* FPS_OFF, FPS_NUMBER or FPS_GRAPH */
     int open, row;
-    int combo, held, repeat; /* button state for opening and key repeat */
+    int combo; /* L + Up held last step */
 } mod;
+
+enum { PLAYING, MAIN_MENU, OPTIONS, CONTROLS, ABOUT };
+
+static struct {
+    int screen, row;
+    int version;       /* shown on the About page */
+    int held, repeat;  /* key repeat, shared by every menu */
+    int cheats, fps;   /* options */
+} ui;
 
 static Weather wx;
 
 #define FRAME_US 16683 /* one screen refresh */
 #define HISTORY 80     /* frames in the graph, one pixel column each */
 enum { FPS_OFF, FPS_NUMBER, FPS_GRAPH, FPS_MODES };
+
+static unsigned frame_goal(void) { return FRAME_US * (60 / ui.fps); }
 
 static struct {
     unsigned shown[HISTORY], work[HISTORY]; /* ring buffers, microseconds */
@@ -72,7 +83,7 @@ static struct {
     float phase;   /* walk cycle, 0..1 */
     float time;    /* time of day, 0..1 */
     int facing, autowalk, paused;
-    unsigned frame; /* stops in the menu */
+    unsigned frame; /* since the walk began; stops in the mod menu */
     unsigned anim;  /* weather and sky keep moving behind the menu */
     float height, rise; /* above the road, and upward speed */
     int jump_wait;  /* remembers a press made just before landing */
@@ -306,7 +317,9 @@ static const Glyph *glyph(char c) {
                        dot = { 1, { 0, 0, 0, 0, 1 } },
                        less = { 3, { 1, 2, 4, 2, 1 } }, more = { 3, { 4, 2, 1, 2, 4 } },
                        plus = { 3, { 0, 2, 7, 2, 0 } },
-                       percent = { 3, { 5, 1, 2, 4, 5 } }, space = { 3, { 0 } };
+                       percent = { 3, { 5, 1, 2, 4, 5 } },
+                       comma = { 2, { 0, 0, 0, 1, 2 } },
+                       slash = { 3, { 1, 1, 2, 4, 4 } }, space = { 3, { 0 } };
     if (c >= '0' && c <= '9') return &digits[c - '0'];
     if (c >= 'A' && c <= 'Z') return &letters[c - 'A'];
     switch (c) {
@@ -317,6 +330,8 @@ static const Glyph *glyph(char c) {
     case '>': return &more;
     case '+': return &plus;
     case '%': return &percent;
+    case ',': return &comma;
+    case '/': return &slash;
     default: return &space;
     }
 }
@@ -343,11 +358,15 @@ static void text_center(int cx, int y, const char *s, int scale, uint16_t c) {
 }
 
 /* Big lettering with an outline, readable over the sun, moon and clouds. */
-static void title(int cx, int y, const char *s, int scale) {
+static void outlined(int cx, int y, const char *s, int scale, uint16_t c) {
     uint16_t edge = pal[night > 0.35f ? SKY_TOP : INK];
     for (int dy = -1; dy <= 2; dy++)
         for (int dx = -1; dx <= 1; dx++) text_center(cx + dx, y + dy, s, scale, edge);
-    text_center(cx, y, s, scale, pal[night > 0.35f ? HUD : SNOW]);
+    text_center(cx, y, s, scale, c);
+}
+
+static void title(int cx, int y, const char *s, int scale) {
+    outlined(cx, y, s, scale, pal[night > 0.35f ? HUD : SNOW]);
 }
 
 /* ---- scenery ---------------------------------------------------------- */
@@ -775,17 +794,23 @@ static void mod_change(int step) {
     audio.blips++;
 }
 
-static void menu_update(const Input *in) {
-    /* Up/down and left/right repeat while held, after a short delay. */
+/* Moves *row on up/down and returns -1 or 1 on left/right. Both repeat while
+ * held, after a short delay. */
+static int navigate(const Input *in, int *row, int rows) {
     int held = in->vert ? in->vert : in->dir * 2;
-    int fire = held && (held != mod.held || (++mod.repeat > 20 && mod.repeat % 7 == 0));
-    if (held != mod.held) mod.repeat = 0;
-    mod.held = held;
+    int fire = held && (held != ui.held || (++ui.repeat > 20 && ui.repeat % 7 == 0));
+    if (held != ui.held) ui.repeat = 0;
+    ui.held = held;
+    if (!fire) return 0;
+    if (!in->vert) return in->dir;
+    if (rows > 1) audio.blips++;
+    *row = wrap(*row + in->vert, rows);
+    return 0;
+}
 
-    if (fire && in->vert) {
-        mod.row = wrap(mod.row + in->vert, NROWS);
-        audio.blips++;
-    } else if (fire) mod_change(in->dir);
+static void menu_update(const Input *in) {
+    int step = navigate(in, &mod.row, NROWS);
+    if (step) mod_change(step);
 
     if (in->cross) {
         if (mod.row == M_CLOSE) mod.open = 0;
@@ -795,21 +820,41 @@ static void menu_update(const Input *in) {
     if (in->circle || in->start) mod.open = 0;
 }
 
+static const char *const fps_names[FPS_MODES] = { "OFF", "NUMBER", "GRAPH" };
+
+#define BACK pack(20, 22, 40)
+#define EDGE pack(232, 236, 255)
+#define DIM pack(150, 158, 190)
+#define GOLD pack(255, 214, 90)
+
+static void panel(int x, int y, int w, int h, const char *name) {
+    rect(x, y, w, h, EDGE);
+    rect(x + 1, y + 1, w - 2, h - 2, BACK);
+    rect(x + 1, y + 1, w - 2, 11, EDGE);
+    text_center(x + w / 2, y + 4, name, 1, BACK);
+}
+
+/* A name on the left and, if it has one, its value between arrows. */
+static void menu_row(int x, int y, int w, const char *name, const char *val, int on) {
+    if (on) rect(x + 2, y - 2, w - 4, 9, pack(58, 64, 110));
+    text(x + 5, y, name, 1, on ? GOLD : DIM);
+    if (!*val) return;
+    text_center(x + w - 30, y, val, 1, on ? EDGE : DIM);
+    if (on) {
+        text(x + w - 56, y, "<", 1, GOLD);
+        text(x + w - 7, y, ">", 1, GOLD);
+    }
+}
+
 static void draw_menu(void) {
     static const char *const names[NROWS] = {
         "SPEED", "JUMP", "DAY CYCLE", "TIME", "WEATHER", "SHOW FPS",
         "RESET ALL", "CLOSE" };
     static const char *const sky[NWEATHER] = {
         "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM", "STORM", "TORNADO" };
-    static const char *const fps_names[FPS_MODES] = { "OFF", "NUMBER", "GRAPH" };
-    const uint16_t back = pack(20, 22, 40), edge = pack(232, 236, 255);
-    const uint16_t dim = pack(150, 158, 190), gold = pack(255, 214, 90);
     const int x = 4, y = 20, w = 104, h = 101;
 
-    rect(x, y, w, h, edge);
-    rect(x + 1, y + 1, w - 2, h - 2, back);
-    rect(x + 1, y + 1, w - 2, 11, edge);
-    text_center(x + w / 2, y + 4, "MOD MENU", 1, back);
+    panel(x, y, w, h, "MOD MENU");
     for (int i = 0; i < NROWS; i++) {
         char val[16] = "";
         int ry = y + 16 + i * 9 + (i >= M_RESET ? 2 : 0), on = i == mod.row;
@@ -821,33 +866,178 @@ static void draw_menu(void) {
         case M_WEATHER: strcpy(val, sky[mod.weather]); break;
         case M_FPS: strcpy(val, fps_names[mod.show_fps]); break;
         }
-        if (on) rect(x + 2, ry - 2, w - 4, 9, pack(58, 64, 110));
-        text(x + 5, ry, names[i], 1, on ? gold : dim);
-        if (*val) {
-            text_center(x + 74, ry, val, 1, on ? edge : dim);
-            if (on) {
-                text(x + 48, ry, "<", 1, gold);
-                text(x + 97, ry, ">", 1, gold);
-            }
-        }
+        menu_row(x, ry, w, names[i], val, on);
     }
-    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? "X: SELECT" : "LEFT-RIGHT: CHANGE", 1, dim);
+    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? "X: SELECT" : "LEFT-RIGHT: CHANGE", 1, DIM);
 }
 
-/* ---- public API ------------------------------------------------------- */
+/* ---- main menu -------------------------------------------------------- */
 
-void game_init(void) {
+enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
+
+static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 1.3.1", {
+        "MAIN MENU WITH PLAY, OPTIONS AND ABOUT",
+        "OPTIONS: CHEATS, 30 OR 60 FPS, CONTROLS",
+        "PAUSE SCREEN CAN GO TO THE MAIN MENU",
+        "FASTER DRAWING FOR A STEADY 60 FPS",
+        "LIGHTER SNOW, RAIN, FOG AND TORNADO" } },
+    { "VERSION 1.3.0", {
+        "LIVE FRAME TIME GRAPH",
+        "STUTTERS ARE MARKED IN RED AND COUNTED" } },
+    { "VERSION 1.2.0", { "FPS COUNTER IN THE MOD MENU" } },
+    { "VERSION 1.1.0", {
+        "JUMP BUTTON",
+        "MOD MENU: SPEED, JUMP, TIME, WEATHER",
+        "SNOW, STORM, FOG, TORNADO AND MORE",
+        "JUMP, WIND, RAIN AND THUNDER SOUNDS",
+        "DARKER MIDNIGHT" } },
+    { "VERSION 1.0.0", {
+        "FIRST PUBLIC RELEASE",
+        "ENDLESS ROAD WITH WALK, RUN, AUTO-WALK",
+        "DAY AND NIGHT CYCLE",
+        "MUSIC, FOOTSTEPS, BIRDS AND CRICKETS" } },
+};
+#define NVERSIONS ((int)(sizeof versions / sizeof *versions))
+
+static void new_walk(void) {
     memset(&g, 0, sizeof g);
-    memset(&mod, 0, sizeof mod);
-    mod_reset();
-    wx = weathers[mod.weather];
     g.facing = 1;
     g.autowalk = 1;
     g.time = START_TIME;
     g.next_bolt = 120;
 }
 
-int game_idle(void) { return g.paused || mod.open; }
+static void go_to(int screen, int row) {
+    ui.screen = screen;
+    ui.row = row;
+    audio.blips++;
+}
+
+static void option_change(int step) {
+    switch (ui.row) {
+    case O_CHEATS:
+        ui.cheats = !ui.cheats;
+        if (!ui.cheats) mod_reset(); /* drop any that are active */
+        break;
+    case O_RATE:
+        ui.fps = 90 - ui.fps;
+        /* Old frames would be judged by the new rate. */
+        memset(&perf, 0, sizeof perf);
+        break;
+    case O_SHOW:
+        mod.show_fps = wrap(mod.show_fps + step, FPS_MODES);
+        perf.stutters = 0;
+        break;
+    default: return;
+    }
+    audio.blips++;
+}
+
+static void ui_update(const Input *in) {
+    int step;
+    switch (ui.screen) {
+    case MAIN_MENU:
+        navigate(in, &ui.row, 3);
+        if (!in->cross && !in->start) break;
+        if (ui.row == 0) {
+            new_walk();
+            go_to(PLAYING, 0);
+        } else go_to(ui.row == 1 ? OPTIONS : ABOUT, 0);
+        break;
+    case OPTIONS:
+        step = navigate(in, &ui.row, NOPTIONS);
+        if (step) option_change(step);
+        if (in->circle || (in->cross && ui.row == O_BACK)) go_to(MAIN_MENU, 1);
+        else if (in->cross && ui.row == O_CONTROLS) go_to(CONTROLS, 0);
+        else if (in->cross) option_change(1);
+        break;
+    case CONTROLS:
+        if (in->circle || in->cross) go_to(OPTIONS, O_CONTROLS);
+        break;
+    case ABOUT:
+        step = navigate(in, &ui.row, 1);
+        if (step) {
+            ui.version = wrap(ui.version + step, NVERSIONS);
+            audio.blips++;
+        }
+        if (in->circle || in->cross) go_to(MAIN_MENU, 2);
+        break;
+    }
+}
+
+static void draw_ui(void) {
+    const int x = 24, y = 10, w = 192, h = 116, mid = VIEW_W / 2;
+    if (ui.screen == MAIN_MENU) {
+        static const char *const items[3] = { "PLAY", "OPTIONS", "ABOUT" };
+        title(mid, 14, "STICKWALK", 4);
+        for (int i = 0; i < 3; i++)
+            outlined(mid, 43 + i * 13, items[i], 2, i == ui.row ? GOLD : EDGE);
+        int half = text_width(items[ui.row]) + 8, ry = 43 + ui.row * 13;
+        outlined(mid - half, ry, ">", 2, GOLD);
+        outlined(mid + half, ry, "<", 2, GOLD);
+        outlined(mid, 127, "UP-DOWN: CHOOSE   X: SELECT", 1, EDGE);
+        text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
+    } else if (ui.screen == OPTIONS) {
+        static const char *const names[NOPTIONS] = {
+            "CHEATS", "FRAME RATE", "SHOW FPS", "CONTROLS GUIDE", "BACK" };
+        static const char *const help[NOPTIONS] = {
+            "ALLOW THE MOD MENU, L+UP WHILE PLAYING",
+            "60 IS SMOOTHER, 30 IS LESS WORK FOR THE PSP",
+            "FRAME RATE AS A NUMBER OR LIVE GRAPH",
+            "SEE WHAT EVERY BUTTON DOES", "RETURN TO THE MAIN MENU" };
+        const char *val[NOPTIONS] = { ui.cheats ? "ALLOWED" : "OFF",
+            ui.fps == 60 ? "60 FPS" : "30 FPS", fps_names[mod.show_fps], "", "" };
+        panel(x, y, w, h, "OPTIONS");
+        for (int i = 0; i < NOPTIONS; i++)
+            menu_row(x, y + 20 + i * 12, w, names[i], val[i], i == ui.row);
+        text_center(mid, y + 88, help[ui.row], 1, EDGE);
+        text_center(mid, y + h - 9, ui.row >= O_CONTROLS ? "X: SELECT   O: BACK"
+                    : "LEFT-RIGHT: CHANGE   O: BACK", 1, DIM);
+    } else if (ui.screen == CONTROLS) {
+        static const char *const keys[][2] = {
+            { "D-PAD OR ANALOG", "WALK LEFT, RIGHT" }, { "R OR SQUARE", "RUN, HOLD" },
+            { "X", "JUMP" }, { "O", "AUTO-WALK ON, OFF" },
+            { "L+UP", "MOD MENU, IF ALLOWED" }, { "TRIANGLE", "MUSIC ON, OFF" },
+            { "START", "PAUSE" }, { "START, THEN O", "MAIN MENU" },
+            { "HOME", "QUIT THE GAME" } };
+        panel(x, y, w, h, "CONTROLS");
+        for (int i = 0; i < 9; i++) {
+            text(x + 12, y + 18 + i * 9, keys[i][0], 1, GOLD);
+            text(x + 92, y + 18 + i * 9, keys[i][1], 1, EDGE);
+        }
+        text_center(mid, y + h - 9, "O: BACK", 1, DIM);
+    } else if (ui.screen == ABOUT) {
+        panel(x, y, w, h, "ABOUT STICKWALK");
+        text_center(mid, y + 17, "MADE BY IANLAMELA", 1, GOLD);
+        text_center(mid, y + 25, "GITHUB.COM/IANLAMELA/CEBUPSP", 1, EDGE);
+        rect(x + 8, y + 34, w - 16, 1, DIM);
+        text_center(mid, y + 40, versions[ui.version].name, 1, GOLD);
+        text(mid - 40, y + 40, "<", 1, GOLD);
+        text(mid + 38, y + 40, ">", 1, GOLD);
+        for (int i = 0; i < 7 && versions[ui.version].changes[i]; i++) {
+            text(x + 9, y + 51 + i * 9, "-", 1, DIM);
+            text(x + 16, y + 51 + i * 9, versions[ui.version].changes[i], 1, EDGE);
+        }
+        text_center(mid, y + h - 9, "LEFT-RIGHT: OTHER VERSIONS   O: BACK", 1, DIM);
+    }
+}
+
+/* ---- public API ------------------------------------------------------- */
+
+void game_init(void) {
+    memset(&mod, 0, sizeof mod);
+    memset(&ui, 0, sizeof ui);
+    mod_reset();
+    wx = weathers[mod.weather];
+    ui.screen = MAIN_MENU;
+    ui.cheats = 1;
+    ui.fps = 60;
+    new_walk();
+}
+
+int game_idle(void) { return g.paused || mod.open || ui.screen != PLAYING; }
+int game_fps(void) { return ui.fps; }
 
 static void update_weather(void) {
     g.anim++;
@@ -897,12 +1087,20 @@ static void update_jump(const Input *in) {
 void game_update(const Input *in) {
     if (in->triangle) audio.music = !audio.music;
 
+    /* Behind the main menu he strolls along by himself. */
+    static const Input nothing;
+    const int playing = ui.screen == PLAYING;
+    if (!playing) {
+        ui_update(in);
+        in = &nothing;
+    }
+
     int combo = in->l_up && !mod.combo;
     mod.combo = in->l_up;
-    if (combo && !g.paused) {
+    if (combo && !g.paused && ui.cheats) {
         mod.open = !mod.open;
-        mod.held = -1; /* Up is still down: do not move the cursor */
-        mod.repeat = 0;
+        ui.held = -1; /* Up is still down: do not move the cursor */
+        ui.repeat = 0;
         audio.blips++;
         return;
     }
@@ -913,8 +1111,12 @@ void game_update(const Input *in) {
     }
 
     if (in->start) g.paused = !g.paused;
+    if (g.paused && in->circle) {
+        new_walk();
+        go_to(MAIN_MENU, 0);
+    }
     audio.paused = g.paused;
-    if (g.paused) return;
+    if (g.paused || (!playing) != (ui.screen != PLAYING)) return;
     if (in->circle) g.autowalk = !g.autowalk;
 
     g.frame++;
@@ -924,8 +1126,9 @@ void game_update(const Input *in) {
 
     /* The D-pad steers; with nothing held, auto-walk keeps heading right. */
     int dir = in->dir ? in->dir : g.autowalk;
-    float target = dir * (in->run ? RUN_SPEED : WALK_SPEED) * mod.speed;
-    const float accel = 0.05f * mod.speed;
+    const int fast = playing ? mod.speed : 1;
+    float target = dir * (in->run ? RUN_SPEED : WALK_SPEED) * fast;
+    const float accel = 0.05f * fast;
     if (g.speed < target) g.speed = fminf(g.speed + accel, target);
     else g.speed = fmaxf(g.speed - accel, target);
 
@@ -956,7 +1159,7 @@ void game_frame_time(unsigned shown, unsigned work) {
     perf.shown[perf.next] = shown;
     perf.work[perf.next] = work;
     perf.next = (perf.next + 1) % HISTORY;
-    if (shown > FRAME_US * 3 / 2) perf.stutters++; /* missed a refresh */
+    if (shown > frame_goal() + FRAME_US / 2) perf.stutters++; /* missed a refresh */
 
     perf.frames++;
     perf.time += shown;
@@ -964,7 +1167,7 @@ void game_frame_time(unsigned shown, unsigned work) {
     if (work > perf.busiest) perf.busiest = work;
     if (perf.time >= 500000) { /* numbers change twice a second */
         perf.fps = (perf.frames * 1000000u + perf.time / 2) / perf.time;
-        perf.load = perf.busiest * 100 / FRAME_US;
+        perf.load = perf.busiest * 100 / frame_goal();
         perf.frame_tenths = (perf.time / perf.frames + 50) / 100;
         perf.work_tenths = (perf.work_sum / perf.frames + 50) / 100;
         perf.frames = perf.time = perf.work_sum = perf.busiest = 0;
@@ -986,21 +1189,21 @@ static void draw_graph(void) {
     rect(x, y, w, tall + 36, edge);
     rect(x + 1, y + 1, w - 2, tall + 34, back);
     snprintf(buf, sizeof buf, "%d FPS", perf.fps);
-    text(x + 3, y + 3, buf, 1, perf.fps >= 59 ? good : perf.fps >= 50 ? warn : bad);
+    text(x + 3, y + 3, buf, 1, perf.fps >= ui.fps - 1 ? good : perf.fps >= ui.fps * 5 / 6 ? warn : bad);
     snprintf(buf, sizeof buf, "LOAD %d%%", perf.load);
     text(x + w - 3 - text_width(buf), y + 3, buf, 1, edge);
 
     for (int i = 0; i < HISTORY; i++) {
         int k = (perf.next + i) % HISTORY;
         int shown = perf.shown[k] / 1250, work = perf.work[k] / 1250;
-        int missed = perf.shown[k] > FRAME_US * 3 / 2;
+        int missed = perf.shown[k] > frame_goal() + FRAME_US / 2;
         if (shown > tall) shown = tall;
         if (work > tall) work = tall;
         if (perf.shown[k] && work < 1) work = 1;
         rect(x + 2 + i, base - shown, 1, shown, missed ? bad : idle);
         if (!missed)
             rect(x + 2 + i, base - work, 1, work,
-                 perf.work[k] > FRAME_US * 4 / 5 ? warn : good);
+                 perf.work[k] > frame_goal() * 4 / 5 ? warn : good);
         /* Dotted lines at 60 and 30 fps. */
         if (i % 3 == 0) {
             px(x + 2 + i, base - FRAME_US / 1250 - 1, guide);
@@ -1040,6 +1243,10 @@ void game_draw(uint16_t *canvas) {
     draw_stickman(man_x);
     draw_falling(cam);
 
+    if (ui.screen != PLAYING) {
+        draw_ui();
+        return;
+    }
     char buf[24];
     snprintf(buf, sizeof buf, "%dM", world / PX_PER_M);
     text(6, 6, buf, 2, pal[HUD]);
@@ -1056,12 +1263,9 @@ void game_draw(uint16_t *canvas) {
         draw_menu();
     } else if (g.paused) {
         title(man_x, 36, "PAUSED", 3);
-        text_center(man_x, 58, "VERSION " GAME_VERSION, 1, pal[HUD]);
-    } else if (g.frame < 6 * 60 && mod.show_fps != FPS_GRAPH) {
-        title(man_x, 22, "STICKWALK", 4);
-        text_center(man_x, 47, "D-PAD: WALK   R: RUN   X: JUMP", 1, pal[HUD]);
-        text_center(man_x, 55, "O: AUTO-WALK   TRIANGLE: MUSIC", 1, pal[HUD]);
-        text_center(man_x, 63, "L+UP: MOD MENU   START: PAUSE", 1, pal[HUD]);
-        text_right(mod.show_fps ? 20 : 6, "V" GAME_VERSION);
+        outlined(man_x, 60, "START: RESUME   O: MAIN MENU", 1, EDGE);
+    } else if (g.frame < 5 * 60) { /* a reminder as the walk begins */
+        outlined(man_x, 124, ui.cheats ? "X: JUMP   R: RUN   L+UP: MOD MENU   START: PAUSE"
+                 : "X: JUMP   R: RUN   START: PAUSE", 1, EDGE);
     }
 }
