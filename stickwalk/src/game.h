@@ -3,7 +3,7 @@
 #define GAME_H
 #include <stdint.h>
 
-#define GAME_VERSION "2.0.0"
+#define GAME_VERSION "2.1.0"
 
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240
@@ -17,7 +17,7 @@ typedef struct {
     int run;
     int l_up; /* L and Up together: open or close the mod menu */
     /* pressed this frame */
-    int cross, circle, triangle, start;
+    int cross, circle, triangle, square, start;
 } Input;
 
 void game_init(void);
@@ -27,5 +27,12 @@ int game_fps(void);  /* the chosen frame rate, 60 or 30 */
 /* For the FPS counter, once per frame, in microseconds: how long the last frame
  * stayed on screen, and how much of that was spent working. */
 void game_frame_time(unsigned shown, unsigned work);
+/* Saving. Hand game_load every save file found; the newest good one wins.
+ * game_save returns how many bytes need writing now, to save file 0 or 1, or 0;
+ * after writing, call game_save_done. The files take turns, so losing power
+ * halfway leaves the older one intact. */
+void game_load(const void *data, int size);
+int game_save(const void **data, int *file, int quitting);
+void game_save_done(int ok);
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
 #endif

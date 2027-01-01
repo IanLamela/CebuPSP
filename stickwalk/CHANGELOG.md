@@ -1,5 +1,15 @@
 # StickWalk version history
 
+## 2.1.0 - 2027-01-01
+
+- Save your walk: pause with START, then press Square
+- Continue in the main menu picks up the saved walk, with its distance, time of
+  day, weather and mod menu settings. A new walk does not erase it
+- Your character, options and music choice are remembered when you quit
+- Three kinds of rain in the mod menu: light, medium and heavy. Storm still has
+  the thunder and lightning
+- "Play" is called "New walk" once there is a saved walk
+
 ## 2.0.0 - 2027-01-01
 
 - New map: Colon Street in Cebu City replaces the countryside. Old shops with

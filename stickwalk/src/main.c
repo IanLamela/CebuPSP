@@ -5,10 +5,12 @@
 #include <pspaudio.h>
 #include <pspgu.h>
 #include <psppower.h>
+#include <stdio.h>
+#include <string.h>
 #include "game.h"
 #include "audio.h"
 
-PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 2, 0);
+PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 2, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define SCR_W 480
@@ -108,7 +110,39 @@ static void present(unsigned start) {
     sceGuSwapBuffers();
 }
 
-int main(void) {
+/* Save files live next to EBOOT.PBP. */
+static char save_path[2][256];
+
+static void find_saves(const char *eboot) {
+    const char *slash = eboot ? strrchr(eboot, '/') : NULL;
+    int dir = slash ? (int)(slash - eboot) + 1 : 0;
+    for (int i = 0; i < 2; i++) {
+        snprintf(save_path[i], sizeof save_path[i], "%.*sSAVE%d.DAT", dir, dir ? eboot : "", i + 1);
+        char buf[256];
+        SceUID f = sceIoOpen(save_path[i], PSP_O_RDONLY, 0);
+        if (f < 0) continue;
+        int n = sceIoRead(f, buf, sizeof buf);
+        sceIoClose(f);
+        game_load(buf, n);
+    }
+}
+
+static void save_if_needed(int quitting) {
+    const void *data;
+    int file, size = game_save(&data, &file, quitting);
+    if (!size) return;
+    scePowerLock(0); /* no going to sleep halfway */
+    int ok = 0;
+    SceUID f = sceIoOpen(save_path[file], PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (f >= 0) {
+        ok = sceIoWrite(f, data, size) == size;
+        if (sceIoClose(f) < 0) ok = 0;
+    }
+    scePowerUnlock(0);
+    game_save_done(ok);
+}
+
+int main(int argc, char **argv) {
     int th = sceKernelCreateThread("callbacks", callback_thread, 0x11, 0xFA0,
                                    THREAD_ATTR_USER, 0);
     if (th >= 0) sceKernelStartThread(th, 0, 0);
@@ -117,6 +151,7 @@ int main(void) {
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     gu_start();
     game_init();
+    find_saves(argc > 0 ? argv[0] : NULL);
 
     audio_init();
     /* Higher priority than the game loop, so drawing never starves it. */
@@ -142,6 +177,7 @@ int main(void) {
         in.cross = (pressed & PSP_CTRL_CROSS) != 0;
         in.circle = (pressed & PSP_CTRL_CIRCLE) != 0;
         in.triangle = (pressed & PSP_CTRL_TRIANGLE) != 0;
+        in.square = (pressed & PSP_CTRL_SQUARE) != 0;
         in.start = (pressed & PSP_CTRL_START) != 0;
 
         /* Auto-walk needs no buttons, so stop the PSP dozing off mid-walk.
@@ -150,12 +186,14 @@ int main(void) {
 
         game_update(&in);
         if (game_fps() == 30) { /* two steps a frame keep the same speed */
-            in.cross = in.circle = in.triangle = in.start = 0;
+            in.cross = in.circle = in.triangle = in.square = in.start = 0;
             game_update(&in);
         }
+        save_if_needed(0);
         game_draw(canvas);
         present(start);
     }
+    save_if_needed(1); /* settings changed just before quitting */
     sceGuTerm();
     sceKernelExitGame();
     return 0;

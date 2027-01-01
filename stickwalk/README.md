@@ -4,8 +4,8 @@ A pixel-art walk down an endless Colon Street, Cebu City, for the PSP.
 
 ![StickWalk in motion](screenshots/stickwalk.gif)
 
-Versions up to 1.3.1 were **tested on a real PSP-3000 with ARK-5**. Version
-2.0.0 has not been tried on a real PSP yet.
+Versions up to 1.3.1 were **tested on a real PSP-3000 with ARK-5**. Versions
+2.0.0 and 2.1.0 have not been tried on a real PSP yet.
 
 More pictures are on the [front page](../README.md).
 
@@ -28,18 +28,27 @@ It also runs in PPSSPP: open `EBOOT.PBP`.
 | Circle | Auto-walk on / off (starts on) |
 | L + Up | Mod menu, if cheats are allowed |
 | Triangle | Music on / off |
-| START | Pause, then Circle for the main menu |
+| START | Pause, then Square to save or Circle for the main menu |
 | HOME | Quit |
 
 ## Main menu
 
-- **Play** starts a new walk.
+- **Continue** picks up your saved walk. It appears once you have saved one.
+- **Play** (or **New walk**) starts from 0 m. Your saved walk is kept until you
+  save again.
 - **Character**: pick who walks: Stickman, Survivor, Boss, Cyborg, Rocker or
-  Skater. It goes back to Stickman when you quit.
+  Skater.
 - **Options**: allow cheats or not (the mod menu), 60 or 30 fps, show FPS, and
   a controls guide. The game runs at the same speed at either frame rate.
-  Options go back to normal when you quit.
 - **About**: the author and what changed in each version.
+
+## Saving
+
+Press START to pause, then Square. There is one saved walk, and saving again
+replaces it. Your character, options and music choice save by themselves.
+
+The saves are `SAVE1.DAT` and `SAVE2.DAT`, next to `EBOOT.PBP` in
+`PSP/GAME/StickWalk`. To update the game, replace only `EBOOT.PBP` and they stay.
 
 ## Mod menu
 
@@ -52,7 +61,7 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 | Jump | 1x to 5x the distance |
 | Day cycle | Moving, frozen |
 | Time | Day, afternoon, night, midnight |
-| Weather | Clear, sunny, foggy, snow, snowstorm, storm, tornado |
+| Weather | Clear, sunny, foggy, snow, snowstorm, light rain, medium rain, heavy rain, storm, tornado |
 | Show FPS | Off, number, graph |
 | Reset all | Back to normal speed, jump, day cycle and weather |
 

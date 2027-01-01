@@ -4,6 +4,7 @@
  * from a hash of its position, so Colon Street never ends and never repeats, and
  * is the same when you walk back. */
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "game.h"
@@ -24,7 +25,8 @@
 #define START_TIME 0.0f   /* 0 day, .42 sunset, .7 night, .92 dawn */
 #endif
 
-enum { CLEAR, SUNNY, FOGGY, SNOWY, SNOWSTORM, STORM, TORNADO, NWEATHER };
+enum { CLEAR, SUNNY, FOGGY, SNOWY, SNOWSTORM, LIGHT_RAIN, MEDIUM_RAIN, HEAVY_RAIN,
+       STORM, TORNADO, NWEATHER };
 
 /* Each kind of weather is a mix of these, 0..1. The current mix eases towards
  * the chosen one, so the weather rolls in rather than switching. */
@@ -40,6 +42,9 @@ static const Weather weathers[NWEATHER] = {
     [FOGGY]     = {{ 0,    0,    .9f,  0,    0,    0,    0,    0,   0 }},
     [SNOWY]     = {{ .8f,  0,    .25f, .2f,  1,    .5f,  .1f,  0,   0 }},
     [SNOWSTORM] = {{ 0,    0,    .7f,  .3f,  1,    1,    1,    0,   0 }},
+    [LIGHT_RAIN]  = {{ .9f, 0,   .05f, .2f,  0,    0,    .05f, .25f, 0 }},
+    [MEDIUM_RAIN] = {{ 1,   0,   .12f, .4f,  0,    0,    .15f, .55f, 0 }},
+    [HEAVY_RAIN]  = {{ 1,   0,   .3f,  .6f,  0,    0,    .25f, 1,    0 }},
     [STORM]     = {{ 1,    0,    .1f,  .75f, 0,    0,    .45f, 1,   0 }},
     [TORNADO]   = {{ 1,    0,    .1f,  .7f,  0,    0,    1,    0,   1 }},
 };
@@ -62,6 +67,23 @@ static struct {
     int cheats, fps;   /* options */
     int who;           /* chosen character */
 } ui;
+
+/* What goes in the save file. Settings are kept up to date by themselves; the
+ * walk only changes when the player saves it. */
+typedef struct {
+    uint32_t magic, count;  /* the file with the highest count is the newest */
+    struct { int32_t who, cheats, fps, show_fps, music; } set;
+    int32_t has_walk, speed, jump, freeze, weather, facing, autowalk;
+    float time;
+    int64_t pos;
+    uint32_t spare, sum;
+} Save;
+
+#define SAVE_MAGIC 0x31575453u /* "STW1" */
+enum { MSG_NONE, MSG_SAVED, MSG_FAILED };
+
+static Save saved, next_save; /* as on the memory stick, and being written */
+static struct { int walk, message, skip_frame; } saving;
 
 static Weather wx;
 
@@ -683,7 +705,7 @@ static void draw_people(int cam) {
             rect(x - 1, y - 14, 5, 7, paint[(h >> 14) % 11]);
             rect(x, y - 18, 3, 4, paint[SKIN]);
             rect(x, y - 19, 3, 2, shade[DARK_PAINT]);
-            if ((h >> 20) % 4 == 0 && wx.rain + wx.rays > .3f) { /* payong */
+            if ((h >> 20) % 4 == 0 && wx.rain + wx.rays > .2f) { /* payong */
                 uint16_t u = paint[RED + (h >> 23) % 4];
                 rect(x - 4, y - 22, 11, 2, u);
                 rect(x - 2, y - 24, 7, 2, u);
@@ -1033,7 +1055,7 @@ static void draw_falling(int cam) {
         if (layer == 3) { px(x + 1, y, snow); px(x, y + 1, snow); px(x + 1, y + 1, snow); }
         if (wx.wind > .6f) px(x + 1 + layer, y - 1, snow); /* streak */
     }
-    int drops = (int)(wx.rain * 65);
+    int drops = (int)(wx.rain * (.4f + .6f * wx.rain) * 160); /* light 22, medium 64, heavy 160 */
     for (int i = 0; i < drops; i++) {
         uint32_t h = hash(i, 81);
         int y = ((h >> 8 & 1023) + g.anim * (6 + i % 3)) % (VIEW_H + 10) - 5;
@@ -1369,9 +1391,9 @@ static void menu_row(int x, int y, int w, const char *name, const char *val, int
     if (on) rect(x + 2, y - 2, w - 4, 9, pack(58, 64, 110));
     text(x + 5, y, name, 1, on ? GOLD : DIM);
     if (!*val) return;
-    text_center(x + w - 30, y, val, 1, on ? EDGE : DIM);
+    text_center(x + w - 34, y, val, 1, on ? EDGE : DIM);
     if (on) {
-        text(x + w - 56, y, "<", 1, GOLD);
+        text(x + w - 64, y, "<", 1, GOLD);
         text(x + w - 7, y, ">", 1, GOLD);
     }
 }
@@ -1381,8 +1403,9 @@ static void draw_menu(void) {
         "SPEED", "JUMP", "DAY CYCLE", "TIME", "WEATHER", "SHOW FPS",
         "RESET ALL", "CLOSE" };
     static const char *const sky[NWEATHER] = {
-        "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM", "STORM", "TORNADO" };
-    const int x = 4, y = 20, w = 104, h = 101;
+        "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM",
+        "LIGHT RAIN", "MEDIUM RAIN", "HEAVY RAIN", "STORM", "TORNADO" };
+    const int x = 4, y = 20, w = 114, h = 101;
 
     panel(x, y, w, h, "MOD MENU");
     for (int i = 0; i < NROWS; i++) {
@@ -1406,6 +1429,12 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 2.1.0", {
+        "SAVE YOUR WALK FROM THE PAUSE SCREEN",
+        "CONTINUE IT FROM THE MAIN MENU",
+        "CHARACTER AND OPTIONS ARE REMEMBERED",
+        "SO IS MUSIC ON OR OFF",
+        "LIGHT, MEDIUM AND HEAVY RAIN" } },
     { "VERSION 2.0.0", {
         "NEW MAP: COLON STREET, CEBU CITY",
         "SHOPS, POWER LINES AND BANDERITAS",
@@ -1448,6 +1477,48 @@ static void new_walk(void) {
     g.next_bolt = 120;
 }
 
+static uint32_t save_sum(const Save *s) {
+    const uint8_t *p = (const uint8_t *)s;
+    uint32_t h = 2166136261u;
+    for (unsigned i = 0; i < offsetof(Save, sum); i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+static int between(int v, int lo, int hi) { return v >= lo && v <= hi; }
+
+static int save_ok(const Save *s) {
+    return s->magic == SAVE_MAGIC && s->sum == save_sum(s)
+        && between(s->set.who, 0, NCHARS - 1) && between(s->set.cheats, 0, 1)
+        && (s->set.fps == 30 || s->set.fps == 60)
+        && between(s->set.show_fps, 0, FPS_MODES - 1) && between(s->set.music, 0, 1)
+        && between(s->has_walk, 0, 1)
+        && (!s->has_walk || (between(s->speed, 1, 5) && between(s->jump, 1, 5)
+            && between(s->freeze, 0, 1) && between(s->weather, 0, NWEATHER - 1)
+            && (s->facing == 1 || s->facing == -1) && between(s->autowalk, 0, 1)
+            && s->time >= 0 && s->time < 1));
+}
+
+static void store_settings(Save *s) {
+    s->set.who = ui.who;
+    s->set.cheats = ui.cheats;
+    s->set.fps = ui.fps;
+    s->set.show_fps = mod.show_fps;
+    s->set.music = audio.music != 0;
+}
+
+static void continue_walk(void) {
+    new_walk();
+    g.pos = saved.pos;
+    g.time = saved.time;
+    g.facing = saved.facing;
+    g.autowalk = saved.autowalk;
+    if (!ui.cheats) return;
+    mod.speed = saved.speed;
+    mod.jump = saved.jump;
+    mod.freeze = saved.freeze;
+    mod.weather = saved.weather;
+}
+
 static void go_to(int screen, int row) {
     ui.screen = screen;
     ui.row = row;
@@ -1474,17 +1545,26 @@ static void option_change(int step) {
     audio.blips++;
 }
 
+/* Main menu rows. Continue is only there once a walk has been saved. */
+enum { R_CONTINUE, R_NEW, R_CHARACTER, R_OPTIONS, R_ABOUT, NMAIN };
+
+static int first_row(void) { return saved.has_walk ? R_CONTINUE : R_NEW; }
+
 static void ui_update(const Input *in) {
     int step;
     switch (ui.screen) {
     case MAIN_MENU:
-        navigate(in, &ui.row, 4);
+        step = ui.row - first_row();
+        navigate(in, &step, NMAIN - first_row());
+        ui.row = step + first_row();
         if (!in->cross && !in->start) break;
-        if (ui.row == 0) {
-            new_walk();
-            go_to(PLAYING, 0);
-        } else if (ui.row == 1) go_to(CHARACTERS, ui.row);
-        else go_to(ui.row == 2 ? OPTIONS : ABOUT, 0);
+        switch (ui.row) {
+        case R_CONTINUE: continue_walk(); go_to(PLAYING, 0); break;
+        case R_NEW: new_walk(); go_to(PLAYING, 0); break;
+        case R_CHARACTER: go_to(CHARACTERS, 0); break;
+        case R_OPTIONS: go_to(OPTIONS, 0); break;
+        case R_ABOUT: go_to(ABOUT, 0); break;
+        }
         break;
     case CHARACTERS:
         step = navigate(in, &ui.row, 1);
@@ -1492,12 +1572,12 @@ static void ui_update(const Input *in) {
             ui.who = wrap(ui.who + step, NCHARS);
             audio.blips++;
         }
-        if (in->circle || in->cross) go_to(MAIN_MENU, 1);
+        if (in->circle || in->cross) go_to(MAIN_MENU, R_CHARACTER);
         break;
     case OPTIONS:
         step = navigate(in, &ui.row, NOPTIONS);
         if (step) option_change(step);
-        if (in->circle || (in->cross && ui.row == O_BACK)) go_to(MAIN_MENU, 2);
+        if (in->circle || (in->cross && ui.row == O_BACK)) go_to(MAIN_MENU, R_OPTIONS);
         else if (in->cross && ui.row == O_CONTROLS) go_to(CONTROLS, 0);
         else if (in->cross) option_change(1);
         break;
@@ -1510,7 +1590,7 @@ static void ui_update(const Input *in) {
             ui.version = wrap(ui.version + step, NVERSIONS);
             audio.blips++;
         }
-        if (in->circle || in->cross) go_to(MAIN_MENU, 3);
+        if (in->circle || in->cross) go_to(MAIN_MENU, R_ABOUT);
         break;
     }
 }
@@ -1518,14 +1598,21 @@ static void ui_update(const Input *in) {
 static void draw_ui(void) {
     const int x = 24, y = 10, w = 192, h = 116, mid = VIEW_W / 2;
     if (ui.screen == MAIN_MENU) {
-        static const char *const items[4] = { "PLAY", "CHARACTER", "OPTIONS", "ABOUT" };
-        title(mid, 14, "STICKWALK", 4);
-        for (int i = 0; i < 4; i++)
-            outlined(mid, 40 + i * 12, items[i], 2, i == ui.row ? GOLD : EDGE);
-        int half = text_width(items[ui.row]) + 8, ry = 40 + ui.row * 12;
+        static const char *const items[NMAIN] = {
+            "CONTINUE", "NEW WALK", "CHARACTER", "OPTIONS", "ABOUT" };
+        const int first = first_row(), gap = first ? 12 : 11;
+        title(mid, first ? 14 : 11, "STICKWALK", 4);
+        for (int i = first; i < NMAIN; i++)
+            outlined(mid, 40 - !first * 4 + (i - first) * gap,
+                     first && i == R_NEW ? "PLAY" : items[i], 2, i == ui.row ? GOLD : EDGE);
+        const char *on = first && ui.row == R_NEW ? "PLAY" : items[ui.row];
+        int half = text_width(on) + 8, ry = 40 - !first * 4 + (ui.row - first) * gap;
         outlined(mid - half, ry, ">", 2, GOLD);
         outlined(mid + half, ry, "<", 2, GOLD);
-        outlined(mid, 127, "UP-DOWN: CHOOSE   X: SELECT", 1, EDGE);
+        char hint[48] = "UP-DOWN: CHOOSE   X: SELECT";
+        if (ui.row == R_CONTINUE)
+            snprintf(hint, sizeof hint, "SAVED AT %dM   X: SELECT", (int)((saved.pos >> 8) / PX_PER_M));
+        outlined(mid, 127, hint, 1, EDGE);
         text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
     } else if (ui.screen == CHARACTERS) {
         panel(x - 12, y, w + 24, h, "CHOOSE YOUR CHARACTER");
@@ -1561,12 +1648,12 @@ static void draw_ui(void) {
             { "D-PAD OR ANALOG", "WALK LEFT, RIGHT" }, { "R OR SQUARE", "RUN, HOLD" },
             { "X", "JUMP" }, { "O", "AUTO-WALK ON, OFF" },
             { "L+UP", "MOD MENU, IF ALLOWED" }, { "TRIANGLE", "MUSIC ON, OFF" },
-            { "START", "PAUSE" }, { "START, THEN O", "MAIN MENU" },
-            { "HOME", "QUIT THE GAME" } };
+            { "START", "PAUSE" }, { "START, THEN SQUARE", "SAVE THE WALK" },
+            { "START, THEN O", "MAIN MENU" }, { "HOME", "QUIT THE GAME" } };
         panel(x, y, w, h, "CONTROLS");
-        for (int i = 0; i < 9; i++) {
-            text(x + 12, y + 18 + i * 9, keys[i][0], 1, GOLD);
-            text(x + 92, y + 18 + i * 9, keys[i][1], 1, EDGE);
+        for (int i = 0; i < 10; i++) {
+            text(x + 12, y + 16 + i * 9, keys[i][0], 1, GOLD);
+            text(x + 92, y + 16 + i * 9, keys[i][1], 1, EDGE);
         }
         text_center(mid, y + h - 9, "O: BACK", 1, DIM);
     } else if (ui.screen == ABOUT) {
@@ -1596,6 +1683,61 @@ void game_init(void) {
     ui.cheats = 1;
     ui.fps = 60;
     new_walk();
+    memset(&saved, 0, sizeof saved);
+    memset(&saving, 0, sizeof saving);
+    store_settings(&saved);
+    ui.row = first_row();
+}
+
+/* ---- saving ----------------------------------------------------------- */
+
+void game_load(const void *data, int size) {
+    Save s;
+    if (size != (int)sizeof s) return;
+    memcpy(&s, data, sizeof s);
+    /* Counts are compared by difference, so they may wrap round. */
+    if (!save_ok(&s) || (saved.magic && (int32_t)(s.count - saved.count) <= 0)) return;
+    saved = s;
+    ui.who = s.set.who;
+    ui.cheats = s.set.cheats;
+    ui.fps = s.set.fps;
+    mod.show_fps = s.set.show_fps;
+    audio.music = s.set.music;
+    ui.row = first_row();
+}
+
+int game_save(const void **data, int *file, int quitting) {
+    next_save = saved;
+    store_settings(&next_save);
+    /* Writing takes a moment, so settings wait for a quiet one. */
+    int quiet = quitting || g.paused || ui.screen == MAIN_MENU;
+    int changed = memcmp(&next_save.set, &saved.set, sizeof saved.set) != 0;
+    if (!saving.walk && !(quiet && changed)) return 0;
+    if (saving.walk) {
+        next_save.has_walk = 1;
+        next_save.pos = g.pos;
+        next_save.time = g.time;
+        next_save.facing = g.facing;
+        next_save.autowalk = g.autowalk;
+        next_save.speed = mod.speed;
+        next_save.jump = mod.jump;
+        next_save.freeze = mod.freeze;
+        next_save.weather = mod.weather;
+    }
+    next_save.magic = SAVE_MAGIC;
+    next_save.count++;
+    next_save.sum = save_sum(&next_save);
+    *data = &next_save;
+    *file = next_save.count & 1;
+    return sizeof next_save;
+}
+
+void game_save_done(int ok) {
+    if (saving.walk) saving.message = ok ? MSG_SAVED : MSG_FAILED;
+    if (ok) saved = next_save;
+    else saved.set = next_save.set; /* do not try again every frame */
+    saving.walk = 0;
+    saving.skip_frame = 1;
 }
 
 int game_idle(void) { return g.paused || mod.open || ui.screen != PLAYING; }
@@ -1615,7 +1757,7 @@ static void update_weather(void) {
 
     if (g.flash) g.flash--;
     if (g.thunder_in && --g.thunder_in == 0) audio.thunders++;
-    if (wx.rain > .9f && --g.next_bolt <= 0) {
+    if (mod.weather == STORM && wx.rain > .9f && --g.next_bolt <= 0) {
         g.bolt_seed = hash((int)g.anim, 83);
         g.next_bolt = 300 + g.bolt_seed % 360; /* every 5 to 11 seconds */
         g.flash = 14;
@@ -1672,10 +1814,17 @@ void game_update(const Input *in) {
         return;
     }
 
-    if (in->start) g.paused = !g.paused;
+    if (in->start) {
+        g.paused = !g.paused;
+        saving.message = MSG_NONE;
+    }
+    if (g.paused && in->square) {
+        saving.walk = 1; /* main.c writes it straight after this step */
+        audio.blips++;
+    }
     if (g.paused && in->circle) {
         new_walk();
-        go_to(MAIN_MENU, 0);
+        go_to(MAIN_MENU, first_row());
     }
     audio.paused = g.paused;
     if (g.paused || (!playing) != (ui.screen != PLAYING)) return;
@@ -1718,6 +1867,10 @@ void game_update(const Input *in) {
 
 void game_frame_time(unsigned shown, unsigned work) {
     if (shown > 1000000) return; /* the PSP was asleep, not stuttering */
+    if (saving.skip_frame) { /* nor is writing a save */
+        saving.skip_frame = 0;
+        return;
+    }
     perf.shown[perf.next] = shown;
     perf.work[perf.next] = work;
     perf.next = (perf.next + 1) % HISTORY;
@@ -1831,7 +1984,10 @@ void game_draw(uint16_t *canvas) {
         draw_menu();
     } else if (g.paused) {
         title(man_x, 36, "PAUSED", 3);
-        outlined(man_x, 60, "START: RESUME   O: MAIN MENU", 1, EDGE);
+        outlined(man_x, 60, "START: RESUME   SQUARE: SAVE   O: MAIN MENU", 1, EDGE);
+        if (saving.message)
+            outlined(man_x, 72, saving.message == MSG_SAVED ? "WALK SAVED"
+                     : "COULD NOT SAVE: MEMORY STICK FULL OR LOCKED", 1, GOLD);
     } else if (g.frame < 5 * 60) { /* a reminder as the walk begins */
         outlined(man_x, 124, ui.cheats ? "X: JUMP   R: RUN   L+UP: MOD MENU   START: PAUSE"
                  : "X: JUMP   R: RUN   START: PAUSE", 1, EDGE);
