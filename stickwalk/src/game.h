@@ -3,7 +3,7 @@
 #define GAME_H
 #include <stdint.h>
 
-#define GAME_VERSION "1.3.0"
+#define GAME_VERSION "1.3.1"
 
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240

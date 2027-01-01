@@ -5,11 +5,11 @@
  * is the same when you walk back. */
 #include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "game.h"
 #include "audio.h"
 
+#define HORIZON 97         /* hills cover everything from here to the road */
 #define GROUND 110        /* y of the line the stickman walks on */
 #define PX_PER_M 16
 #define SIGN_PX (50 * PX_PER_M) /* a distance sign every 50 m */
@@ -38,7 +38,7 @@ static const Weather weathers[NWEATHER] = {
     [CLEAR]     = {{ .66f, 0,    0,    0,    0,    0,    0,    0,   0 }},
     [SUNNY]     = {{ 0,    1,    0,    0,    0,    0,    0,    0,   0 }},
     [FOGGY]     = {{ 0,    0,    .9f,  0,    0,    0,    0,    0,   0 }},
-    [SNOWY]     = {{ .8f,  0,    .25f, .2f,  1,    .35f, .1f,  0,   0 }},
+    [SNOWY]     = {{ .8f,  0,    .25f, .2f,  1,    .5f,  .1f,  0,   0 }},
     [SNOWSTORM] = {{ 0,    0,    .7f,  .3f,  1,    1,    1,    0,   0 }},
     [STORM]     = {{ 1,    0,    .1f,  .75f, 0,    0,    .45f, 1,   0 }},
     [TORNADO]   = {{ 1,    0,    .1f,  .7f,  0,    0,    1,    0,   1 }},
@@ -93,29 +93,60 @@ static uint32_t hash(int x, uint32_t seed) {
     return h ^ (h >> 15);
 }
 
-/* Smooth 1D noise, 0..1, with a feature every 2^shift pixels. */
+/* Smooth 1D noise, 0..1, with a feature every 2^shift pixels. Neighbouring
+ * columns share their two corner values, so those are kept between calls. */
 static float noise(int x, int shift, uint32_t seed) {
+    static struct { int cell, used; float a, b; } cache[128];
     int cell = x >> shift;
+    typeof(cache[0]) *c = &cache[seed & 127];
+    if (!c->used || c->cell != cell) {
+        c->used = 1;
+        c->cell = cell;
+        c->a = (hash(cell, seed) & 1023) * (1 / 1023.0f);
+        c->b = (hash(cell + 1, seed) & 1023) * (1 / 1023.0f);
+    }
     float f = (float)(x - cell * (1 << shift)) / (float)(1 << shift);
-    float a = (hash(cell, seed) & 1023) / 1023.0f;
-    float b = (hash(cell + 1, seed) & 1023) / 1023.0f;
     f = f * f * (3 - 2 * f);
-    return a + (b - a) * f;
+    return c->a + (c->b - c->a) * f;
+}
+
+/* Table sine for effects that need hundreds a frame; sinf is slow on PSP. */
+static float wave(float a) {
+    static float table[256];
+    if (table[64] == 0)
+        for (int i = 0; i < 256; i++) table[i] = sinf(i * (PI / 128));
+    return table[(int)(a * (128 / PI)) & 255];
 }
 
 static inline void px(int x, int y, uint16_t c) {
     if ((unsigned)x < VIEW_W && (unsigned)y < VIEW_H) fb[y * STRIDE + x] = c;
 }
 
+typedef uint32_t __attribute__((may_alias)) pair; /* two pixels at once */
+
 static void rect(int x, int y, int w, int h, uint16_t c) {
-    for (int j = y; j < y + h; j++)
-        for (int i = x; i < x + w; i++) px(i, j, c);
+    int x1 = x + w, y1 = y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x1 > VIEW_W) x1 = VIEW_W;
+    if (y1 > VIEW_H) y1 = VIEW_H;
+    if (x >= x1) return;
+    const uint32_t cc = c | (uint32_t)c << 16;
+    for (; y < y1; y++) {
+        uint16_t *p = fb + y * STRIDE + x;
+        int n = x1 - x;
+        if (x & 1) { *p++ = c; n--; }
+        for (; n >= 2; n -= 2, p += 2) *(pair *)p = cc;
+        if (n) *p = c;
+    }
 }
 
 static void disc(int cx, int cy, int r, uint16_t c) {
-    for (int y = -r; y <= r; y++)
-        for (int x = -r; x <= r; x++)
-            if (x * x + y * y <= r * r + r / 2) px(cx + x, cy + y, c);
+    for (int y = -r; y <= r; y++) {
+        int x = r;
+        while (x * x + y * y > r * r + r / 2) x--;
+        rect(cx - x, cy + y, 2 * x + 1, 1, c);
+    }
 }
 
 static void line(float x0, float y0, float x1, float y1, uint16_t c) {
@@ -332,13 +363,16 @@ static void draw_sky(void) {
                        sky_top[1] + (sky_low[1] - sky_top[1]) * f,
                        sky_top[2] + (sky_low[2] - sky_top[2]) * f);
     }
-    for (int y = 0; y < GROUND; y++) {
+    for (int y = 0; y < HORIZON; y++) {
         int level = y * bands * 16 / GROUND; /* band * 16 + dither amount */
         uint16_t pat[4];
         for (int x = 0; x < 4; x++)
             pat[x] = band[(level >> 4) + ((level & 15) > bayer[y & 3][x])];
-        uint16_t *row = fb + y * STRIDE;
-        for (int x = 0; x < VIEW_W; x++) row[x] = pat[x & 3];
+        uint32_t a = pat[0] | (uint32_t)pat[1] << 16, b = pat[2] | (uint32_t)pat[3] << 16;
+        pair *row = (pair *)(fb + y * STRIDE);
+        for (int x = 0; x < VIEW_W / 2; x += 4) {
+            row[x] = a; row[x + 1] = b; row[x + 2] = a; row[x + 3] = b;
+        }
     }
 
     float veil = clamp01(wx.fog + wx.dark * 1.4f); /* hides sun, moon, stars */
@@ -411,13 +445,14 @@ static void draw_mountains(int scroll) {
         int w = x + scroll;
         float h = noise(w, 6, 1) * 50 + noise(w, 4, 2) * 14 + noise(w, 2, 3) * 3;
         int top = 92 - (int)h;
-        column(x, top, GROUND, pal[MOUNT]);
+        column(x, top, HORIZON, pal[MOUNT]);
         int snow = 54 + (int)(hash(w >> 1, 4) % 4);
         if (top < snow) column(x, top, snow, pal[SNOW]);
     }
 }
 
 static void draw_hills(int scroll) {
+    int last = scroll - 1000, ridge = 0;
     for (int x = 0; x < VIEW_W; x++) {
         int w = x + scroll;
         int top = 96 - (int)(noise(w, 6, 11) * 16);
@@ -425,12 +460,14 @@ static void draw_hills(int scroll) {
         int cell = w >> 3, in = w & 7;
         uint32_t h = hash(cell, 12);
         if (h % 4) {
-            int ridge = 96 - (int)(noise(cell * 8 + 4, 6, 11) * 16);
+            if (cell != last) ridge = 96 - (int)(noise(cell * 8 + 4, 6, 11) * 16);
+            last = cell;
             int d = in < 4 ? 3 - in : in - 4;
-            column(x, ridge - 7 - (int)(h >> 8) % 4 + d * 3, GROUND, pal[HILL_TREE]);
+            column(x, ridge - 7 - (int)(h >> 8) % 4 + d * 3, top, pal[HILL_TREE]);
         }
-        column(x, top, GROUND, pal[HILL]);
+        column(x, top, HORIZON, pal[HILL]);
     }
+    rect(0, HORIZON, VIEW_W, GROUND - HORIZON, pal[HILL]);
 }
 
 static void draw_tree(int x, uint32_t h) {
@@ -544,46 +581,50 @@ static void draw_tornado(void) {
     if (wx.funnel < .02f) return;
     const int top = 12, base = GROUND - 5;
     int bottom = top + (int)((base - top) * wx.funnel); /* reaches down */
-    float cx = 176 + sinf(g.anim * .006f) * 44;
+    float cx = 176 + wave(g.anim * .006f) * 44;
     for (int y = top; y < bottom; y++) {
         float t = (float)(y - top) / (base - top), w = 1 - t;
         int half = 3 + (int)(w * w * 36);
-        int c = (int)(cx + sinf(g.anim * .05f + t * 4) * 7 * t - t * 14);
+        int c = (int)(cx + wave(g.anim * .05f + t * 4) * 7 * t - t * 14);
+        int slope = 20 * 256 / half;
         for (int x = -half; x <= half; x++) {
             /* Slanted bands sliding sideways make it look like it spins. */
-            int band = (x * 20 / half + y * 3 - (int)g.anim * 2) & 31;
+            int band = ((x * slope >> 8) + y * 3 - (int)g.anim * 2) & 31;
             px(c + x, y, x == -half || x == half || band < 9 ? storm_lit : storm_col);
         }
     }
     if (wx.funnel > .9f) {
         int c = (int)(cx + sinf(g.anim * .05f + 4) * 7 - 14);
         for (int i = 0; i < 6; i++) {
-            int s = (int)(sinf(g.anim * .11f + i * 1.3f) * 12);
+            int s = (int)(wave(g.anim * .11f + i * 1.3f) * 12);
             disc(c + s, base - 1 - i % 3, 2 + i % 2, i & 1 ? pal[DIRT_DARK] : storm_lit);
         }
         for (int i = 0; i < 16; i++) { /* debris circling the foot */
             float a = g.anim * (.08f + i % 4 * .015f) + i * 2.1f;
             int r = 10 + i % 5 * 4;
-            px(c + (int)(cosf(a) * r), base - 4 - i * 2 + (int)(sinf(a) * 3), pal[TRUNK]);
+            px(c + (int)(wave(a + PI / 2) * r), base - 4 - i * 2 + (int)(wave(a) * 3), pal[TRUNK]);
         }
     }
 }
 
 static void draw_fog(int cam) {
     if (wx.fog < .05f) return;
-    for (int b = 0; b < 3; b++) { /* banks drifting at different speeds */
-        int y = 66 + b * 17, scroll = (cam >> (2 - b)) + (int)(g.anim >> (3 - b));
+    for (int b = 0; b < 2; b++) { /* banks drifting at different speeds */
+        int y = 74 + b * 22, scroll = (cam >> (2 - b)) + (int)(g.anim >> (3 - b));
         for (int x = 0; x < VIEW_W; x++) {
             int h = (int)((noise(x + scroll, 5, 70 + b) * 20 - 6) * wx.fog);
-            for (int j = -h; j < h; j++) /* see-through: every other pixel */
-                if (((x + y + j) & 1) && (abs(j) < h - 3 || (x & 2))) px(x, y + j, fog_col);
+            if (h <= 0) continue;
+            if (!(x & 2)) h -= 3; /* frayed edge */
+            int j = -h + ((x + y - h + 1) & 1); /* see-through: every other pixel */
+            uint16_t *p = fb + (y + j) * STRIDE + x;
+            for (; j < h; j += 2, p += 2 * STRIDE) *p = fog_col;
         }
     }
 }
 
 /* Snow, rain and blown dust, in front of everything. */
 static void draw_falling(int cam) {
-    int drift = (int)g.drift, flakes = (int)(wx.flakes * 230);
+    int drift = (int)g.drift, flakes = (int)(wx.flakes * 120);
     float lit[3] = { 255, 255, 255 }, wet[3] = { 190, 210, 235 };
     blend(lit, sky_low, .1f + .25f * night);
     blend(wet, sky_low, .35f);
@@ -592,14 +633,14 @@ static void draw_falling(int cam) {
     for (int i = 0; i < flakes; i++) {
         uint32_t h = hash(i, 80);
         int layer = 1 + i % 3; /* nearer flakes are faster */
-        int sway = (int)(sinf(g.anim * .03f + i) * 3);
+        int sway = (int)(wave(g.anim * .03f + i) * 3);
         int x = ((int)(h & 255) + sway - (drift + cam) * layer / 2) & 255;
         int y = ((h >> 8 & 1023) + (unsigned)(g.fall * (1 + layer) / 2)) % (VIEW_H + 4);
         px(x, y, snow);
         if (layer == 3) { px(x + 1, y, snow); px(x, y + 1, snow); px(x + 1, y + 1, snow); }
         if (wx.wind > .6f) px(x + 1 + layer, y - 1, snow); /* streak */
     }
-    int drops = (int)(wx.rain * 110);
+    int drops = (int)(wx.rain * 65);
     for (int i = 0; i < drops; i++) {
         uint32_t h = hash(i, 81);
         int y = ((h >> 8 & 1023) + g.anim * (6 + i % 3)) % (VIEW_H + 10) - 5;
@@ -611,7 +652,7 @@ static void draw_falling(int cam) {
             px(sx - 1, sy - 1, rain); px(sx + 1, sy - 1, rain); px(sx, sy, rain);
         }
     }
-    int gusts = (int)(wx.funnel * 14);
+    int gusts = (int)(wx.funnel * 8);
     for (int i = 0; i < gusts; i++) {
         uint32_t h = hash(i, 82);
         int x = ((int)(h & 511) - drift * (2 + i % 2) - cam) & 511;
