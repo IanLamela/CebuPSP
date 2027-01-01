@@ -36,11 +36,19 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 | Day cycle | Moving, frozen |
 | Time | Day, afternoon, night, midnight |
 | Weather | Clear, sunny, foggy, snow, snowstorm, storm, tornado |
-| Show FPS | On, off |
+| Show FPS | Off, number, graph |
 | Reset all | Back to normal speed, jump, day cycle and weather |
 
-The FPS counter shows the real frame rate. Under it, LOAD is how much of each
-frame's time the busiest recent frame used: below 100% means a steady 60 fps.
+### FPS number and graph
+
+- **FPS** is the real frame rate. **LOAD** is how much of its time the busiest
+  recent frame used: below 100% means a steady 60 fps.
+- The graph scrolls left, one column per frame. Green is work, turning yellow
+  when it gets close to the limit, and the dim part above is waiting for the
+  screen. A tall red column is a stutter: that frame stayed up too long.
+- The lower dotted line is 60 fps (16.7 ms) and the upper one is 30 fps.
+- **FRAME** is the average time each frame is shown, **WORK** the part spent
+  working, and **STUTTERS** counts missed frames since the graph was turned on.
 
 ## Build
 

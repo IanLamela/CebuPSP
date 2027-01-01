@@ -8,7 +8,7 @@
 #include "game.h"
 #include "audio.h"
 
-PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 2);
+PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 3);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define SCR_W 480
@@ -76,21 +76,6 @@ static void gu_start(void) {
     sceGuDisplay(GU_TRUE);
 }
 
-/* Call once a frame with the time it started and the time its work was done. */
-static void measure(unsigned start, unsigned done) {
-    static unsigned since, frames, busiest;
-    if (!since) since = start;
-    unsigned busy = done - start, elapsed = start - since;
-    if (elapsed >= 500000) { /* refresh twice a second */
-        game_set_stats((frames * 1000000u + elapsed / 2) / elapsed,
-                       busiest * 100 / 16683);
-        since = start;
-        frames = busiest = 0;
-    }
-    frames++;
-    if (busy > busiest) busiest = busy;
-}
-
 static void present(unsigned start) {
     sceKernelDcacheWritebackRange(canvas, sizeof canvas);
     sceGuStart(GU_DIRECT, list);
@@ -109,8 +94,12 @@ static void present(unsigned start) {
                    n * 2, 0, v);
     sceGuFinish();
     sceGuSync(0, 0);
-    measure(start, sceKernelGetSystemTimeLow());
+    unsigned done = sceKernelGetSystemTimeLow();
     sceDisplayWaitVblankStart();
+    static unsigned last;
+    unsigned now = sceKernelGetSystemTimeLow();
+    if (last) game_frame_time(now - last, done - start);
+    last = now;
     sceGuSwapBuffers();
 }
 

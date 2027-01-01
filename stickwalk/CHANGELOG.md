@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 1.3.0 - not released yet
+
+- Live frame time graph: SHOW FPS can now be off, number or graph. The graph
+  marks every stutter in red and counts them.
+
 ## 1.2.0 - not released yet
 
 - FPS counter in the mod menu, showing the frame rate and how hard the PSP is

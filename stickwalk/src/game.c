@@ -48,13 +48,23 @@ static struct {
     int speed, jump; /* multipliers, 1..5 */
     int freeze;      /* day/night cycle stopped */
     int weather;
-    int show_fps;
+    int show_fps; /* FPS_OFF, FPS_NUMBER or FPS_GRAPH */
     int open, row;
     int combo, held, repeat; /* button state for opening and key repeat */
 } mod;
 
 static Weather wx;
-static int stat_fps, stat_load;
+
+#define FRAME_US 16683 /* one screen refresh */
+#define HISTORY 80     /* frames in the graph, one pixel column each */
+enum { FPS_OFF, FPS_NUMBER, FPS_GRAPH, FPS_MODES };
+
+static struct {
+    unsigned shown[HISTORY], work[HISTORY]; /* ring buffers, microseconds */
+    int next, stutters;
+    unsigned frames, time, work_sum, busiest; /* the current half second */
+    int fps, load, frame_tenths, work_tenths; /* the last one; 0.1 ms units */
+} perf;
 
 static struct {
     int64_t pos;   /* world position, 1/256 pixel */
@@ -715,7 +725,10 @@ static void mod_change(int step) {
     case M_CYCLE: mod.freeze = !mod.freeze; break;
     case M_TIME: g.time = times[wrap(time_index() + step, 4)].time; break;
     case M_WEATHER: mod.weather = wrap(mod.weather + step, NWEATHER); break;
-    case M_FPS: mod.show_fps = !mod.show_fps; break;
+    case M_FPS: 
+        mod.show_fps = wrap(mod.show_fps + step, FPS_MODES);
+        perf.stutters = 0; /* count afresh */
+        break;
     default: return;
     }
     audio.blips++;
@@ -747,6 +760,7 @@ static void draw_menu(void) {
         "RESET ALL", "CLOSE" };
     static const char *const sky[NWEATHER] = {
         "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM", "STORM", "TORNADO" };
+    static const char *const fps_names[FPS_MODES] = { "OFF", "NUMBER", "GRAPH" };
     const uint16_t back = pack(20, 22, 40), edge = pack(232, 236, 255);
     const uint16_t dim = pack(150, 158, 190), gold = pack(255, 214, 90);
     const int x = 4, y = 20, w = 104, h = 101;
@@ -764,7 +778,7 @@ static void draw_menu(void) {
         case M_CYCLE: strcpy(val, mod.freeze ? "FROZEN" : "MOVING"); break;
         case M_TIME: strcpy(val, times[time_index()].name); break;
         case M_WEATHER: strcpy(val, sky[mod.weather]); break;
-        case M_FPS: strcpy(val, mod.show_fps ? "ON" : "OFF"); break;
+        case M_FPS: strcpy(val, fps_names[mod.show_fps]); break;
         }
         if (on) rect(x + 2, ry - 2, w - 4, 9, pack(58, 64, 110));
         text(x + 5, ry, names[i], 1, on ? gold : dim);
@@ -896,9 +910,68 @@ void game_update(const Input *in) {
     if (half != (g.phase >= 0.5f)) audio.steps++;
 }
 
-void game_set_stats(int fps, int load) {
-    stat_fps = fps;
-    stat_load = load;
+void game_frame_time(unsigned shown, unsigned work) {
+    if (shown > 1000000) return; /* the PSP was asleep, not stuttering */
+    perf.shown[perf.next] = shown;
+    perf.work[perf.next] = work;
+    perf.next = (perf.next + 1) % HISTORY;
+    if (shown > FRAME_US * 3 / 2) perf.stutters++; /* missed a refresh */
+
+    perf.frames++;
+    perf.time += shown;
+    perf.work_sum += work;
+    if (work > perf.busiest) perf.busiest = work;
+    if (perf.time >= 500000) { /* numbers change twice a second */
+        perf.fps = (perf.frames * 1000000u + perf.time / 2) / perf.time;
+        perf.load = perf.busiest * 100 / FRAME_US;
+        perf.frame_tenths = (perf.time / perf.frames + 50) / 100;
+        perf.work_tenths = (perf.work_sum / perf.frames + 50) / 100;
+        perf.frames = perf.time = perf.work_sum = perf.busiest = 0;
+    }
+}
+
+/* One column per frame, newest on the right, 1.25 ms per pixel. The solid part
+ * is work, the dim part is waiting for the screen. A frame that missed its
+ * refresh is red all the way up. */
+static void draw_graph(void) {
+    const uint16_t back = pack(20, 22, 40), edge = pack(232, 236, 255);
+    const uint16_t dim = pack(150, 158, 190), idle = pack(52, 58, 92);
+    const uint16_t good = pack(90, 220, 110), warn = pack(255, 214, 90);
+    const uint16_t bad = pack(255, 80, 80), guide = pack(120, 128, 165);
+    const int x = 152, y = 4, w = HISTORY + 4, top = y + 11, tall = 32;
+    const int base = top + tall;
+    char buf[24];
+
+    rect(x, y, w, tall + 36, edge);
+    rect(x + 1, y + 1, w - 2, tall + 34, back);
+    snprintf(buf, sizeof buf, "%d FPS", perf.fps);
+    text(x + 3, y + 3, buf, 1, perf.fps >= 59 ? good : perf.fps >= 50 ? warn : bad);
+    snprintf(buf, sizeof buf, "LOAD %d%%", perf.load);
+    text(x + w - 3 - text_width(buf), y + 3, buf, 1, edge);
+
+    for (int i = 0; i < HISTORY; i++) {
+        int k = (perf.next + i) % HISTORY;
+        int shown = perf.shown[k] / 1250, work = perf.work[k] / 1250;
+        int missed = perf.shown[k] > FRAME_US * 3 / 2;
+        if (shown > tall) shown = tall;
+        if (work > tall) work = tall;
+        if (perf.shown[k] && work < 1) work = 1;
+        rect(x + 2 + i, base - shown, 1, shown, missed ? bad : idle);
+        if (!missed)
+            rect(x + 2 + i, base - work, 1, work,
+                 perf.work[k] > FRAME_US * 4 / 5 ? warn : good);
+        /* Dotted lines at 60 and 30 fps. */
+        if (i % 3 == 0) {
+            px(x + 2 + i, base - FRAME_US / 1250 - 1, guide);
+            px(x + 2 + i, base - FRAME_US * 2 / 1250 - 1, guide);
+        }
+    }
+    snprintf(buf, sizeof buf, "FRAME %d.%dMS", perf.frame_tenths / 10, perf.frame_tenths % 10);
+    text(x + 3, base + 3, buf, 1, dim);
+    snprintf(buf, sizeof buf, "WORK %d.%dMS", perf.work_tenths / 10, perf.work_tenths % 10);
+    text(x + 3, base + 10, buf, 1, good);
+    snprintf(buf, sizeof buf, "STUTTERS %d", perf.stutters);
+    text(x + 3, base + 17, buf, 1, perf.stutters ? bad : dim);
 }
 
 static void text_right(int y, const char *s) {
@@ -930,10 +1003,12 @@ void game_draw(uint16_t *canvas) {
     snprintf(buf, sizeof buf, "%dM", world / PX_PER_M);
     text(6, 6, buf, 2, pal[HUD]);
 
-    if (mod.show_fps) {
-        snprintf(buf, sizeof buf, "%d FPS", stat_fps);
+    if (mod.show_fps == FPS_GRAPH) {
+        draw_graph();
+    } else if (mod.show_fps == FPS_NUMBER) {
+        snprintf(buf, sizeof buf, "%d FPS", perf.fps);
         text_right(6, buf);
-        snprintf(buf, sizeof buf, "LOAD %d%%", stat_load);
+        snprintf(buf, sizeof buf, "LOAD %d%%", perf.load);
         text_right(13, buf);
     }
     if (mod.open) {
@@ -941,7 +1016,7 @@ void game_draw(uint16_t *canvas) {
     } else if (g.paused) {
         title(man_x, 36, "PAUSED", 3);
         text_center(man_x, 58, "VERSION " GAME_VERSION, 1, pal[HUD]);
-    } else if (g.frame < 6 * 60) {
+    } else if (g.frame < 6 * 60 && mod.show_fps != FPS_GRAPH) {
         title(man_x, 22, "STICKWALK", 4);
         text_center(man_x, 47, "D-PAD: WALK   R: RUN   X: JUMP", 1, pal[HUD]);
         text_center(man_x, 55, "O: AUTO-WALK   TRIANGLE: MUSIC", 1, pal[HUD]);
