@@ -21,3 +21,12 @@ programmer: explain things in plain words, without git jargon.
   once they have tried the build on their PSP (custom firmware ARK-5).
 - Claude Code sessions may not be able to create GitHub releases. If so, give
   the owner a prefilled "new release" link and the steps to publish.
+
+## Release descriptions
+
+Every public release must include, in plain words:
+
+- What is new since the last public release
+- Optimization and performance changes, saying where any numbers were measured
+- The full controls table, including the mod menu
+- How to install
