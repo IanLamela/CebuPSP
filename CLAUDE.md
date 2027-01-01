@@ -1,0 +1,23 @@
+# CebuPSP
+
+PSP homebrew games. Each game has its own folder. The owner is not a
+programmer: explain things in plain words, without git jargon.
+
+## Versioning
+
+- Every change to a game gets a new version number, no matter how small.
+  Claude picks the number and tells the owner what it is.
+  - Small fix or tweak: 1.0.0 -> 1.0.1
+  - New feature: 1.0.1 -> 1.1.0
+  - Huge change: 1.1.0 -> 2.0.0
+- Add each version to the game's `CHANGELOG.md` in the same commit.
+- Rebuild `EBOOT.PBP` and the `-PSP.zip` in the same commit, so the
+  download always matches the source.
+- Changes that do not touch a game (notes like this one) need no new version.
+
+## Workflow
+
+- Work on a branch. Merge into `main` only after the owner says so, ideally
+  once they have tried the build on their PSP (custom firmware ARK-5).
+- Claude Code sessions may not be able to create GitHub releases. If so, give
+  the owner a prefilled "new release" link and the steps to publish.
