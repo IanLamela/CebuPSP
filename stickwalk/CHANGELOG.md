@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 1.2.0 - not released yet
+
+- FPS counter in the mod menu, showing the frame rate and how hard the PSP is
+  working
+
 ## 1.1.0 - 2027-01-01
 
 - Jump with X. Auto-walk moved from X to Circle.

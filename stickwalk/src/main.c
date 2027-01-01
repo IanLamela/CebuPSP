@@ -8,7 +8,7 @@
 #include "game.h"
 #include "audio.h"
 
-PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 1);
+PSP_MODULE_INFO("StickWalk", PSP_MODULE_USER, 1, 2);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 #define SCR_W 480
@@ -76,7 +76,22 @@ static void gu_start(void) {
     sceGuDisplay(GU_TRUE);
 }
 
-static void present(void) {
+/* Call once a frame with the time it started and the time its work was done. */
+static void measure(unsigned start, unsigned done) {
+    static unsigned since, frames, busiest;
+    if (!since) since = start;
+    unsigned busy = done - start, elapsed = start - since;
+    if (elapsed >= 500000) { /* refresh twice a second */
+        game_set_stats((frames * 1000000u + elapsed / 2) / elapsed,
+                       busiest * 100 / 16683);
+        since = start;
+        frames = busiest = 0;
+    }
+    frames++;
+    if (busy > busiest) busiest = busy;
+}
+
+static void present(unsigned start) {
     sceKernelDcacheWritebackRange(canvas, sizeof canvas);
     sceGuStart(GU_DIRECT, list);
     sceGuTexFlush();
@@ -94,6 +109,7 @@ static void present(void) {
                    n * 2, 0, v);
     sceGuFinish();
     sceGuSync(0, 0);
+    measure(start, sceKernelGetSystemTimeLow());
     sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
@@ -116,6 +132,7 @@ int main(void) {
 
     unsigned int prev = ~0u; /* ignore buttons still held from the XMB */
     while (running) {
+        unsigned start = sceKernelGetSystemTimeLow();
         SceCtrlData pad;
         sceCtrlPeekBufferPositive(&pad, 1);
         unsigned int pressed = pad.Buttons & ~prev;
@@ -139,7 +156,7 @@ int main(void) {
 
         game_update(&in);
         game_draw(canvas);
-        present();
+        present(start);
     }
     sceGuTerm();
     sceKernelExitGame();

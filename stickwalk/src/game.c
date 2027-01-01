@@ -48,11 +48,13 @@ static struct {
     int speed, jump; /* multipliers, 1..5 */
     int freeze;      /* day/night cycle stopped */
     int weather;
+    int show_fps;
     int open, row;
     int combo, held, repeat; /* button state for opening and key repeat */
 } mod;
 
 static Weather wx;
+static int stat_fps, stat_load;
 
 static struct {
     int64_t pos;   /* world position, 1/256 pixel */
@@ -262,7 +264,8 @@ static const Glyph *glyph(char c) {
     static const Glyph dash = { 3, { 0, 0, 7, 0, 0 } }, colon = { 1, { 0, 1, 0, 1, 0 } },
                        dot = { 1, { 0, 0, 0, 0, 1 } },
                        less = { 3, { 1, 2, 4, 2, 1 } }, more = { 3, { 4, 2, 1, 2, 4 } },
-                       plus = { 3, { 0, 2, 7, 2, 0 } }, space = { 3, { 0 } };
+                       plus = { 3, { 0, 2, 7, 2, 0 } },
+                       percent = { 3, { 5, 1, 2, 4, 5 } }, space = { 3, { 0 } };
     if (c >= '0' && c <= '9') return &digits[c - '0'];
     if (c >= 'A' && c <= 'Z') return &letters[c - 'A'];
     switch (c) {
@@ -272,6 +275,7 @@ static const Glyph *glyph(char c) {
     case '<': return &less;
     case '>': return &more;
     case '+': return &plus;
+    case '%': return &percent;
     default: return &space;
     }
 }
@@ -684,7 +688,7 @@ static void draw_stickman(int x) {
 
 /* ---- mod menu --------------------------------------------------------- */
 
-enum { M_SPEED, M_JUMP, M_CYCLE, M_TIME, M_WEATHER, M_RESET, M_CLOSE, NROWS };
+enum { M_SPEED, M_JUMP, M_CYCLE, M_TIME, M_WEATHER, M_FPS, M_RESET, M_CLOSE, NROWS };
 
 static const struct { const char *name; float time; } times[4] = {
     { "DAY", .10f }, { "AFTERNOON", .36f }, { "NIGHT", .54f }, { "MIDNIGHT", .68f } };
@@ -711,6 +715,7 @@ static void mod_change(int step) {
     case M_CYCLE: mod.freeze = !mod.freeze; break;
     case M_TIME: g.time = times[wrap(time_index() + step, 4)].time; break;
     case M_WEATHER: mod.weather = wrap(mod.weather + step, NWEATHER); break;
+    case M_FPS: mod.show_fps = !mod.show_fps; break;
     default: return;
     }
     audio.blips++;
@@ -738,12 +743,13 @@ static void menu_update(const Input *in) {
 
 static void draw_menu(void) {
     static const char *const names[NROWS] = {
-        "SPEED", "JUMP", "DAY CYCLE", "TIME", "WEATHER", "RESET ALL", "CLOSE" };
+        "SPEED", "JUMP", "DAY CYCLE", "TIME", "WEATHER", "SHOW FPS",
+        "RESET ALL", "CLOSE" };
     static const char *const sky[NWEATHER] = {
         "CLEAR", "SUNNY", "FOGGY", "SNOW", "SNOWSTORM", "STORM", "TORNADO" };
     const uint16_t back = pack(20, 22, 40), edge = pack(232, 236, 255);
     const uint16_t dim = pack(150, 158, 190), gold = pack(255, 214, 90);
-    const int x = 4, y = 20, w = 104, h = 92;
+    const int x = 4, y = 20, w = 104, h = 101;
 
     rect(x, y, w, h, edge);
     rect(x + 1, y + 1, w - 2, h - 2, back);
@@ -758,6 +764,7 @@ static void draw_menu(void) {
         case M_CYCLE: strcpy(val, mod.freeze ? "FROZEN" : "MOVING"); break;
         case M_TIME: strcpy(val, times[time_index()].name); break;
         case M_WEATHER: strcpy(val, sky[mod.weather]); break;
+        case M_FPS: strcpy(val, mod.show_fps ? "ON" : "OFF"); break;
         }
         if (on) rect(x + 2, ry - 2, w - 4, 9, pack(58, 64, 110));
         text(x + 5, ry, names[i], 1, on ? gold : dim);
@@ -889,6 +896,15 @@ void game_update(const Input *in) {
     if (half != (g.phase >= 0.5f)) audio.steps++;
 }
 
+void game_set_stats(int fps, int load) {
+    stat_fps = fps;
+    stat_load = load;
+}
+
+static void text_right(int y, const char *s) {
+    text(VIEW_W - 5 - text_width(s), y, s, 1, pal[HUD]);
+}
+
 void game_draw(uint16_t *canvas) {
     fb = canvas;
     const int man_x = VIEW_W / 2;
@@ -914,6 +930,12 @@ void game_draw(uint16_t *canvas) {
     snprintf(buf, sizeof buf, "%dM", world / PX_PER_M);
     text(6, 6, buf, 2, pal[HUD]);
 
+    if (mod.show_fps) {
+        snprintf(buf, sizeof buf, "%d FPS", stat_fps);
+        text_right(6, buf);
+        snprintf(buf, sizeof buf, "LOAD %d%%", stat_load);
+        text_right(13, buf);
+    }
     if (mod.open) {
         draw_menu();
     } else if (g.paused) {
@@ -924,6 +946,6 @@ void game_draw(uint16_t *canvas) {
         text_center(man_x, 47, "D-PAD: WALK   R: RUN   X: JUMP", 1, pal[HUD]);
         text_center(man_x, 55, "O: AUTO-WALK   TRIANGLE: MUSIC", 1, pal[HUD]);
         text_center(man_x, 63, "L+UP: MOD MENU   START: PAUSE", 1, pal[HUD]);
-        text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
+        text_right(mod.show_fps ? 20 : 6, "V" GAME_VERSION);
     }
 }

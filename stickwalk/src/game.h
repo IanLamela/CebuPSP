@@ -3,7 +3,7 @@
 #define GAME_H
 #include <stdint.h>
 
-#define GAME_VERSION "1.1.0"
+#define GAME_VERSION "1.2.0"
 
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240
@@ -23,5 +23,8 @@ typedef struct {
 void game_init(void);
 void game_update(const Input *in); /* one 60 Hz step */
 int game_idle(void); /* paused or in the mod menu */
+/* For the FPS counter: load is the busiest recent frame, as a percentage of
+ * the time a frame may take at 60 fps. */
+void game_set_stats(int fps, int load);
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
 #endif

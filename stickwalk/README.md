@@ -36,7 +36,11 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 | Day cycle | Moving, frozen |
 | Time | Day, afternoon, night, midnight |
 | Weather | Clear, sunny, foggy, snow, snowstorm, storm, tornado |
+| Show FPS | On, off |
 | Reset all | Back to normal speed, jump, day cycle and weather |
+
+The FPS counter shows the real frame rate. Under it, LOAD is how much of each
+frame's time the busiest recent frame used: below 100% means a steady 60 fps.
 
 ## Build
 
