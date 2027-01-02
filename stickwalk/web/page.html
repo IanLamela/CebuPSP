@@ -33,11 +33,53 @@ kbd{font:700 14px/1 Figtree,system-ui,sans-serif;background:var(--ink);color:#ff
 .bar button{padding:0 16px}button:disabled{opacity:.45;cursor:default}
 .nums{display:none;grid-template-columns:repeat(5,1fr);gap:8px;max-width:420px;margin:0 auto 12px}.joining .nums{display:grid}
 .pad{display:none;max-width:560px;margin:0 auto;gap:10px;grid-template-columns:repeat(6,1fr)}
-.pad button{min-height:56px;padding:0 4px}.pad .big{min-height:96px;font-size:20px;grid-column:span 2}
+.pad button{min-height:56px;padding:0 4px}
 .touch .play .game,.touch .menu .menus{display:grid}
 #invite{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;max-width:960px;margin:0 auto 12px;padding:10px 14px;background:var(--ochre);border:2px solid var(--ink)}#invite[hidden]{display:none}#invite span{flex:1 1 220px}#invite button{padding:0 14px}
 p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
-.touch .keys{display:none}.touch .shop{width:min(100%,960px)}.touch .street{padding:10px 8px 0}
+/* Phones and tablets. Upright: the game on top, thumbs at the bottom. */
+.touch{overscroll-behavior:none;touch-action:manipulation}
+.tip,.touch .keys{display:none}.touch .tip{display:inline}
+.touch .shop{width:min(100%,960px,calc((100dvh - 330px)*1.765))}
+.touch .street{padding:8px 0 0}
+.touch .sign{padding:3px 12px}.touch h1{font-size:26px}
+.touch .awning{height:20px}
+.touch .pave{display:flex;flex-direction:column;padding:12px 12px 16px}
+.touch .bar{width:100%;flex-wrap:nowrap}.touch .bar button{flex:1;padding:0 4px;font-size:14px}
+.touch .pad,.touch p{width:100%}
+.touch .pad{margin-top:auto;margin-bottom:0}
+.touch .play p{display:none}
+.pad .walk{grid-column:1/4}.pad .run{grid-column:1/4;grid-row:1}.pad .jump{grid-column:4/7;grid-row:1/3}
+.pad.game button{min-height:min(15dvh,110px);font-size:20px}
+.pad.game .jump{background:var(--orange)}.pad.game .held{background:var(--ochre)}
+/* Sideways: the game fills the height, with a column of buttons on each side. */
+@media(orientation:landscape) and (max-height:560px){
+.touch{--b:max(13dvh,40px);--side:max(106px,calc((100vw - 100dvh*1.765)/2));background:#14161f}
+.touch .street{padding:0;background:none;flex:1;align-content:center}
+.touch .shop{width:min(calc(100vw - 2*var(--side)),calc(100dvh*1.765));min-width:0;border:0;box-shadow:none}
+.touch .sign,.touch .awning,.touch .kerb,.touch .pave p,.touch #invite span{display:none}
+.touch .screen{margin:0;padding:0}
+.touch .pave{position:fixed;inset:0;padding:0;background:none;pointer-events:none}
+.touch .bar,.touch .play .game,.touch .menu .menus{display:contents}
+.touch .pave button{position:absolute;pointer-events:auto;width:calc(var(--side) - 12px);margin:0;padding:0 2px;min-width:0;min-height:0}
+.touch .bar button{height:var(--b);font-size:13px}
+#b-pause{left:6px;top:6px}#b-mods{left:6px;top:calc(var(--b) + 12px)}
+#b-auto{right:6px;top:6px}#b-music{right:6px;top:calc(var(--b) + 12px)}
+.touch #b-pause:disabled{display:none}.touch .inmods #b-mods{top:6px}
+.touch .menu #b-auto,.touch .menu:not(.inmods) #b-mods{display:none}
+.touch .run{left:6px;bottom:calc(31dvh + 12px);height:27dvh}.touch .walk{left:6px;bottom:6px;height:31dvh}
+.touch .jump{right:6px;bottom:6px;height:58dvh}
+.touch .menus button{height:27dvh;font-size:20px}
+.touch .menus [data-k=up]{left:6px;bottom:calc(50dvh + 18px);height:20dvh}.touch .menus [data-k=down]{left:6px;bottom:6px;height:20dvh}
+.touch .menus [data-k=left],.touch .menus [data-k=right]{bottom:calc(20dvh + 12px);height:30dvh;width:calc(var(--side)/2 - 9px)}
+.touch .menus [data-k=left]{left:6px}.touch .menus [data-k=right]{left:calc(var(--side)/2 + 3px)}
+.touch .menus [data-k=enter]{right:6px;bottom:calc(27dvh + 12px)}.touch .menus [data-k=esc]{right:6px;bottom:6px}
+.touch #invite{display:contents}.touch #invite[hidden],.touch .play #invite{display:none}
+.touch #copy{right:6px;top:calc(var(--b) + 12px);height:var(--b);font-size:13px}.touch .menu:has(#invite:not([hidden])) #b-music{display:none}
+.touch .joining .nums{display:contents}.touch .joining .menus,.touch .joining .bar{display:none}
+.touch .nums button{width:calc(var(--side)/2 - 9px);height:calc((100dvh - 24px)/3);top:calc(6px + var(--r)*(100dvh - 12px)/3);font-size:22px}
+.touch .nums .lo{left:calc(6px + var(--c)*(var(--side)/2 - 3px))}.touch .nums .hi{right:calc(6px + (1 - var(--c))*(var(--side)/2 - 3px))}
+}
 @media(max-width:480px){.street{padding:10px 0 0}.shop{border-inline:0;box-shadow:none}.screen{margin-inline:0}}
 </style>
 </head>
@@ -59,7 +101,7 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
     <button type="button" id="b-music" data-p="triangle">Music: on</button>
   </div>
   <div class="nums" id="nums"></div>
-  <div class="pad game"><button type="button" class="big" data-k="right">Walk</button><button type="button" class="big" data-k="run">Run</button><button type="button" class="big" data-k="space">Jump</button></div>
+  <div class="pad game"><button type="button" class="run" data-k="right run">Run</button><button type="button" class="walk" data-k="right">Walk</button><button type="button" class="jump" data-k="space">Jump</button></div>
   <div class="pad menus"><button type="button" data-k="left" aria-label="Left">◀</button><button type="button" data-k="up" aria-label="Up">▲</button><button type="button" data-k="down" aria-label="Down">▼</button><button type="button" data-k="right" aria-label="Right">▶</button><button type="button" data-k="enter">OK</button><button type="button" data-k="esc">Back</button></div>
   <ul class="keys">
     <li><kbd>D</kbd> or <kbd>→</kbd> Walk forward</li>
@@ -72,7 +114,7 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
     <li><kbd>Enter</kbd> Select, <kbd>Esc</kbd> Back</li>
     <li><kbd>M</kbd> Music on, off</li>
   </ul>
-  <p id="note">Walks are saved in this browser only, from the pause menu. Friends can join you from Multiplayer in the main menu.</p>
+  <p id="note">Walks are saved in this browser only, from the pause menu. <span class="tip">Turn your phone sideways for a bigger game.</span> Friends can join you from Multiplayer in the main menu.</p>
 </div>
 <!--GAME-->
 <script>
@@ -122,11 +164,12 @@ StickWalk().then(game => {
 
   /* Fingers may slide from one button to the next. */
   const fingers = new Map();
+  const keysOf = b => b.dataset.k.split(' ');
   const touch = (id, b) => {
     const was = fingers.get(id);
     if (was === b) return;
-    if (was) { up(was.dataset.k, id); was.classList.remove('held'); }
-    if (b) { down(b.dataset.k, id); b.classList.add('held'); fingers.set(id, b); }
+    if (was) { for (const k of keysOf(was)) up(k, id); was.classList.remove('held'); }
+    if (b) { for (const k of keysOf(b)) down(k, id); b.classList.add('held'); fingers.set(id, b); }
     else if (was) fingers.set(id, null);
   };
   const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('.pad button'); };
@@ -168,7 +211,10 @@ StickWalk().then(game => {
   addEventListener('keydown', () => fingersMode(false));
 
   /* A number pad for the code, on phones. */
-  $('nums').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => `<button type="button" data-d="${d}">${d}</button>`).join('');
+  $('nums').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => {
+    const i = d ? d - 1 : 9, side = i < 5 ? 'lo' : 'hi'; /* a hand each when sideways */
+    return `<button type="button" class="${side}" style="--r:${i % 5 >> 1};--c:${i % 5 & 1}" data-d="${d}">${d}</button>`;
+  }).join('');
   $('nums').addEventListener('pointerdown', e => {
     const b = e.target.closest('button');
     if (b) game._net_type(+b.dataset.d);
@@ -402,18 +448,28 @@ StickWalk().then(game => {
     if (ask) friends(ask);
   };
   let last = 0, owed = 0, drawn = 0, shown = '';
+  let lock = null; /* auto-walk should not let the phone fall asleep */
+  const awake = async on => {
+    if (!navigator.wakeLock || !document.body.classList.contains('touch')) return;
+    try {
+      if (on && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen');
+      else if (!on && lock) { lock.release(); lock = null; }
+    } catch (e) { /* not allowed: no harm done */ }
+  };
   const bar = () => { /* keep the page's buttons true to the game */
     const s = game._web_state(), at = game._web_context(), join = game._net_screen_join();
-    if (shown === s + '/' + at + '/' + join) return;
-    shown = s + '/' + at + '/' + join;
+    const small = document.body.classList.contains('touch'), key = [s, at, join, small].join();
+    if (shown === key) return;
+    shown = key;
     const playing = s & 1;
-    $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '');
+    $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '') + (s & 4 ? ' inmods' : '');
     $('b-pause').textContent = s & 2 ? 'Resume' : 'Pause';
     $('b-pause').disabled = !playing || !!(s & 4);
-    $('b-mods').textContent = s & 4 ? 'Close mod menu' : 'Mod menu';
+    $('b-mods').textContent = small ? s & 4 ? 'Close' : 'Mods' : s & 4 ? 'Close mod menu' : 'Mod menu';
     $('b-mods').disabled = !playing || !!(s & 2) || !(s & 32);
-    $('b-auto').textContent = 'Auto-walk: ' + (playing && s & 8 ? 'on' : 'off');
+    $('b-auto').textContent = (small ? 'Auto: ' : 'Auto-walk: ') + (playing && s & 8 ? 'on' : 'off');
     $('b-auto').disabled = at !== IN_GAME;
+    awake(playing && !(s & 2));
     $('b-music').textContent = 'Music: ' + (s & 16 ? 'on' : 'off');
   };
   const frame = now => {
@@ -441,7 +497,13 @@ StickWalk().then(game => {
 
   if (document.fullscreenEnabled) {
     $('full').hidden = false;
-    $('full').onclick = () => { $('screen').requestFullscreen().catch(() => { $('full').hidden = true; }); $('full').blur(); };
+    $('full').onclick = () => {
+      const small = document.body.classList.contains('touch'); /* a phone needs its buttons too */
+      (small ? document.documentElement : $('screen')).requestFullscreen()
+        .then(() => small && screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+        .catch(() => { if (!document.fullscreenElement) $('full').hidden = true; });
+      $('full').blur();
+    };
   }
   game._web_init();
   load();

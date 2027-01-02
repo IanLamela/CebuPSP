@@ -1454,6 +1454,13 @@ static void row_zone(int x, int y, int w, int h, int *var, int val) {
     zone(x, y, w, h, var, val, 1, PRESS_CROSS, 0);
 }
 
+static int web_touch; /* playing with fingers: no talk of keys */
+
+static const char *label_for(const char *s) { /* "ENTER: SELECT", or just "SELECT" */
+    const char *colon = web_touch && s ? strchr(s, ':') : NULL;
+    return colon ? colon + 2 : s;
+}
+
 static void button(int x, int y, int w, const char *label, int press) {
     rect(x, y, w, 11, EDGE);
     rect(x + 1, y + 1, w - 2, 9, pack(58, 64, 110));
@@ -1473,6 +1480,8 @@ static void arrow(int x, int y, int dir) {
 static void footer(int cx, int y, const char *psp, const char *cross, const char *circle) {
 #ifdef WEB
     (void)psp;
+    cross = label_for(cross);
+    circle = label_for(circle);
     int a = cross ? text_width(cross) + 12 : 0, b = circle ? text_width(circle) + 12 : 0;
     int x = cx - (a + b + (a && b ? 8 : 0)) / 2;
     if (a) button(x, y - 4, a, cross, PRESS_CROSS);
@@ -1496,8 +1505,8 @@ static void menu_row(int x, int y, int w, const char *name, const char *val, int
 }
 
 #ifdef WEB
-#define K_SELECT "ENTER: SELECT"
-#define K_CHANGE "A-D OR CLICK: CHANGE"
+#define K_SELECT label_for("ENTER: SELECT")
+#define K_CHANGE (web_touch ? "TAP TO CHANGE" : "A-D OR CLICK: CHANGE")
 #else
 #define K_SELECT "X: SELECT"
 #define K_CHANGE "LEFT-RIGHT: CHANGE"
@@ -1546,6 +1555,10 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.5.0", {
+        "PHONE CONTROLS FOR TWO THUMBS",
+        "BIGGER GAME WITH THE PHONE SIDEWAYS",
+        "RUN WITH ONE BUTTON" } },
     { "VERSION 2.4.0", {
         "W-A-S-D, ENTER AND ESC CONTROLS",
         "CLICK ANY MENU WITH THE MOUSE",
@@ -1822,7 +1835,7 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             text(cx - 7, y + 43, buf, 5, i == net.at ? GOLD : EDGE);
             zone(cx - 16, y + 33, 33, 44, &net.at, i, 0, 0, 0);
         }
-        text_center(mid, y + 86, "OR PICK THE NUMBERS WITH W-A-S-D", 1, DIM);
+        text_center(mid, y + 86, web_touch ? "TAP THE NUMBER BUTTONS" : "OR PICK THE NUMBERS WITH W-A-S-D", 1, DIM);
         footer(mid, y + h - 9, "", "ENTER: JOIN", "ESC: BACK");
     } else if (ui.screen == LOBBY) {
         panel(x - 12, y, w + 24, h, net.hosting ? "YOUR PRIVATE GAME" : "PRIVATE GAME");
@@ -1950,7 +1963,10 @@ static void draw_ui(void) {
         char hint[48] = "UP-DOWN: CHOOSE   X: SELECT";
 #endif
         if (ui.row == R_CONTINUE)
-            snprintf(hint, sizeof hint, "SAVED AT %dM   " K_SELECT, (int)((saved.pos >> 8) / PX_PER_M));
+            snprintf(hint, sizeof hint, "SAVED AT %dM   %s", (int)((saved.pos >> 8) / PX_PER_M), K_SELECT);
+#ifdef WEB
+        if (web_touch && ui.row != R_CONTINUE) strcpy(hint, "TAP TO CHOOSE");
+#endif
         outlined(mid, 127, hint, 1, EDGE);
         text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
     } else if (ui.screen == CHARACTERS) {
@@ -1992,6 +2008,11 @@ static void draw_ui(void) {
             if (*val[i]) zone(x + w - 70, y + 17 + i * 12, 16, 12, &ui.row, i, 1, 0, -1);
 #endif
         }
+#ifdef WEB
+        if (web_touch && ui.row == O_CHEATS)
+            text_center(mid, y + 88, "ALLOW THE MOD MENU WHILE PLAYING", 1, EDGE);
+        else
+#endif
         text_center(mid, y + 88, help[ui.row], 1, EDGE);
         footer(mid, y + h - 9, ui.row >= O_CONTROLS ? "X: SELECT   O: BACK"
                : "LEFT-RIGHT: CHANGE   O: BACK", ui.row >= O_CONTROLS ? "ENTER: SELECT"
@@ -2012,7 +2033,19 @@ static void draw_ui(void) {
             { "START, THEN O", "MAIN MENU" }, { "HOME", "QUIT THE GAME" } };
 #endif
         panel(x, y, w, h, "CONTROLS");
+#ifdef WEB
+        static const char *const taps[][2] = {
+            { "WALK", "HOLD TO WALK" }, { "RUN", "HOLD TO RUN" }, { "JUMP", "TAP TO JUMP" },
+            { "AUTO", "WALK WITHOUT HOLDING" }, { "MODS", "WEATHER, SPEED AND MORE" },
+            { "PAUSE", "SAVE, MAIN MENU" }, { "ANY MENU", "TAP WHAT YOU WANT" } };
+        for (int i = 0; web_touch && i < 7; i++) {
+            text(x + 12, y + 20 + i * 11, taps[i][0], 1, GOLD);
+            text(x + 72, y + 20 + i * 11, taps[i][1], 1, EDGE);
+        }
+        for (int i = 0; !web_touch && i < 10; i++) {
+#else
         for (int i = 0; i < 10; i++) {
+#endif
             text(x + 12, y + 16 + i * 9, keys[i][0], 1, GOLD);
             text(x + 92, y + 16 + i * 9, keys[i][1], 1, EDGE);
         }
@@ -2043,8 +2076,6 @@ static void draw_ui(void) {
 
 #ifdef WEB
 /* ---- pause menu ------------------------------------------------------- */
-
-static int web_touch;
 
 static int pause_rows(void) { return net_on() ? 2 : 3; }
 

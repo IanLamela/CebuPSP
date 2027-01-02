@@ -1,5 +1,13 @@
 # StickWalk version history
 
+## 2.5.0 - 2027-01-02 (browser only)
+
+- Phone controls for two thumbs: Walk and Run on the left, Jump on the right. Run
+  works by itself, and a thumb can slide between the two
+- Turn the phone sideways and the game fills the screen, with buttons beside it
+- On a phone the game talks about tapping, not about keys
+- The screen stays awake while walking, where the phone allows it
+
 ## 2.4.0 - 2027-01-02 (browser only)
 
 - Computer controls: W-A-S-D or arrows, Space to jump, Shift to run, Enter to
