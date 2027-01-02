@@ -4,6 +4,7 @@
 
 AudioState audio = { .music = 1 };
 
+#ifndef WEB
 #define EIGHTH (AUDIO_RATE * 60 / 104 / 2) /* eighth note at 104 bpm */
 #define BARS 16
 
@@ -25,15 +26,23 @@ static const uint8_t melody[BARS][8] = {
     { 69, 72, 77, 0, 76, 0, 74, 0 }, { 72, 0, 76, 0, 79, 0, 0, 0 },
     { 74, 0, 76, 0, 74, 0, 71, 0 }, { 67, 0, 0, 0, 0, 0, 0, 0 } };
 
+#endif
+
 typedef struct { uint32_t phase, inc; int env; } Voice; /* env 0..65536 */
 
 static uint32_t note_inc[128];
-static Voice lead, arp, bass, thump, bird, jump, blip;
+static Voice thump, bird, jump, blip;
 static int wind_lp, wind_lp2, rain_lp, boom_lp, boom_env;
 static uint32_t gust;
 static uint32_t rng = 0x1234567, cricket_phase, cricket_time, bird_wait;
 static unsigned steps_seen, jumps_seen, blips_seen, thunders_seen;
-static int tick, eighth, step_env, step_lp, master, music_gain, bird_notes;
+#ifndef WEB
+static Voice lead, arp, bass;
+static int tick, eighth;
+#endif
+static int step_env, step_lp, master, music_gain, bird_notes;
+
+#define MUSIC_LEVEL 22000 /* of 32767; footsteps and voices stay clear */
 
 static uint32_t hz(float f) { return (uint32_t)(f * (4294967296.0f / AUDIO_RATE)); }
 
@@ -63,6 +72,7 @@ void audio_init(void) {
     bird_wait = AUDIO_RATE * 2;
 }
 
+#ifndef WEB
 static void sequence(void) { /* called once per eighth note */
     int bar = eighth >> 3, beat = eighth & 7;
     static const uint8_t pattern[8] = { 0, 1, 2, 1, 0, 1, 2, 1 };
@@ -72,6 +82,11 @@ static void sequence(void) { /* called once per eighth note */
     eighth = (eighth + 1) % (BARS * 8);
 }
 
+#endif
+
+#ifdef WEB
+#include "lofi.h"
+#else
 static int music_sample(int night) {
     if (tick == 0) sequence();
     if (++tick >= EIGHTH) tick = 0;
@@ -82,6 +97,7 @@ static int music_sample(int night) {
     l = l * (256 - night * 5 / 8) >> 8;
     return (l * 5 >> 3) + (a * 2 >> 3) + (b * 5 >> 3);
 }
+#endif
 
 static int step_sample(void) {
     unsigned s = audio.steps;
@@ -171,11 +187,18 @@ void audio_render(int16_t *out, int frames) {
         int l = 0, r = 0;
         if (master) {
             int mid = step_sample() + effect_sample();
+#ifdef WEB
+            float ml = 0, mr = 0;
+            if (music_gain) lofi_sample(&ml, &mr);
+            const int sl = (int)(ml * MUSIC_LEVEL) * music_gain >> 12, sr = (int)(mr * MUSIC_LEVEL) * music_gain >> 12;
+#else
+            const int sl = 0, sr = 0;
             if (music_gain) mid += music_sample(night) * music_gain >> 12;
+#endif
             int c = night > 128 && !audio.foul ? cricket_sample() * (night - 128) >> 7 : 0;
             int b = night < 64 && !audio.foul ? bird_sample() : 0;
-            l = (mid + c / 2 + b) * master >> 12;
-            r = (mid + c + b / 2) * master >> 12;
+            l = (mid + sl + c / 2 + b) * master >> 12;
+            r = (mid + sr + c + b / 2) * master >> 12;
         } else {
             steps_seen = audio.steps;
             jumps_seen = audio.jumps;

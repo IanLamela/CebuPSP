@@ -115,4 +115,5 @@ Install the [PSPDEV toolchain](https://github.com/pspdev/pspdev), then run `make
 
 - `src/game.c`: world, animation and drawing
 - `src/audio.c`: music and sound effects, all synthesised
+- `src/lofi.h`: the browser version's music
 - `src/main.c`: PSP input, display, audio output and exit handling

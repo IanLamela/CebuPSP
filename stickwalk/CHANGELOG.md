@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 3.1.0 - 2027-01-02 (browser only)
+
+- New music: a calm lo-fi piece written for the game, with electric piano, bass, soft
+  drums and a little vinyl crackle. It is made by the game itself, not a recording
+
 ## 3.0.0 - 2027-01-02 (browser only)
 
 - Open freeroam: up to 50 people on the same street, with no code. One player's
