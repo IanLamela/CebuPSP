@@ -385,7 +385,7 @@ StickWalk().then(game => {
   let room = null;
 
   /* Ping: from here to the server of this website and back, for everybody alike.
-   * There is no game server, so the delay to the host is kept apart, as latency. */
+   * There is no game server to measure. */
   const server = {
     ping: -1, last: 0, busy: false,
     async tick() {
@@ -410,7 +410,7 @@ StickWalk().then(game => {
       this.busy = false;
     }
   };
-  setInterval(() => server.tick(), 4000);
+  setInterval(() => server.tick(), 2000);
 
   const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
   const ms = v => typeof v === 'number' && v >= 0 && v < 1e5 ? Math.round(v) : -1;
@@ -464,7 +464,7 @@ StickWalk().then(game => {
   /* A private game. Its host holds the name made from the code, and everyone
    * talks through them. If the host goes, the next player takes over, with the
    * same code, and the game carries on. */
-  const newRoom = code => ({ code, hosting: false, seats: [null, null, null, null], list: [], me: -1, hostSeat: 0, ping: -1,
+  const newRoom = code => ({ code, hosting: false, seats: [null, null, null, null], list: [], me: -1, hostSeat: 0,
     round: 0, order: 0, out: new Map(), missing: new Map(), queue: [], last: [], host: null, door: null });
   const isPhone = matchMedia('(pointer: coarse)').matches;
   const JSONS = { reliable: true, serialization: 'json' };
@@ -521,11 +521,6 @@ StickWalk().then(game => {
     game._net_host(r.me);
     showInvite(r.code);
 
-    /* The host's latency is the average to the friends who are here. */
-    const average = () => {
-      const known = r.seats.filter(f => f && f.lat >= 0).map(f => f.lat);
-      return known.length ? Math.round(known.reduce((a, b) => a + b) / known.length) : r.seats.some(Boolean) ? -1 : -2;
-    };
     const list = () => r.seats.map((f, i) => i === r.me
       ? { name: myName, u: myId, id: r.peer.id, ping: server.ping, mic: voice.state === 'on', o: r.mine, m: +isPhone }
       : f && { name: f.name, u: f.u, id: f.c ? f.c.peer : before[i] && before[i].id, ping: f.ping, mic: f.mic, o: f.o, m: f.m });
@@ -558,7 +553,6 @@ StickWalk().then(game => {
         m.list = list();
         m.out = [...r.out].map(([k, until]) => [k, until - t]).filter(x => x[1] > 0); /* for whoever hosts next */
         useList(r, m.list);
-        game._net_latency(average());
         voice.tend(r);
       }
       for (const f of r.seats) if (f && f.c && f.c.open) f.c.send(m);
@@ -628,7 +622,6 @@ StickWalk().then(game => {
       if (m.t === 'me' && Array.isArray(m.p)) {
         f.news = m.p.slice(0, 7).map(num);
         f.ping = ms(m.ping);
-        f.lat = ms(m.lat);
         f.mic = !!m.mic;
         show(seat, f.news);
       } else if (m.t === 'ping') c.send({ t: 'pong', n: num(m.n) });
@@ -699,8 +692,6 @@ StickWalk().then(game => {
     r.hostSeat = hi.host;
     r.host = c;
     r.heard = Date.now();
-    r.ping = -1;
-    game._net_latency(-1);
     if (fresh) {
       game._net_ready(r.code, r.me);
       tellName(r.me, myName);
@@ -715,11 +706,7 @@ StickWalk().then(game => {
       else if (m.t === 'pal') pals.got(r, num(m.from), m.k);
       else if (m.t === 'kick') { if (m.i !== r.me) game._net_kicked(num(m.i)); }
       else if (m.t === 'bye') lost(true);
-      else if (m.t === 'pong') {
-        const took = performance.now() - num(m.n);
-        r.ping = r.ping < 0 ? took : r.ping * .6 + took * .4; /* steady, not jumpy */
-        game._net_latency(ms(r.ping));
-      } else if (m.t === 'all' && Array.isArray(m.p)) {
+      else if (m.t === 'all' && Array.isArray(m.p)) {
         r.last = m.p.slice(0, 4);
         for (let i = 0; i < 4; i++) if (i !== r.me) show(i, m.p[i]);
         if (Array.isArray(m.list)) {
@@ -739,8 +726,7 @@ StickWalk().then(game => {
     r.timer = setInterval(() => {
       if (Date.now() - r.heard > (game._net_playing() ? 12000 : QUIET)) return lost(false);
       if (!c.open) return;
-      c.send({ t: 'me', p: mine(), ping: server.ping, lat: r.ping, mic: voice.state === 'on' });
-      if (r.round++ % 15 === 0) c.send({ t: 'ping', n: performance.now() });
+      c.send({ t: 'me', p: mine(), ping: server.ping, mic: voice.state === 'on' });
     }, 66);
     return true;
   };
@@ -1034,9 +1020,7 @@ StickWalk().then(game => {
       before.forEach((f, i) => { if (f && i !== r.me && !r.list[i]) game._net_friend(i, 0, 0, 0, 0, 0, 0, 0, 0); });
       r.hubSeat = num(m.hub);
       r.heard = Date.now();
-      r.ping = -1;
       let beats = 0;
-      game._net_latency(-1);
       setTimeout(() => server.tick());
       for (const q of r.queue.splice(0)) { text(q, { t: 'elsewhere' }); setTimeout(() => q.close(), 500); }
       const lost = clean => { if (live() && r.link === c) move(clean); };
@@ -1052,12 +1036,7 @@ StickWalk().then(game => {
         }
         const n = parse(d);
         if (!n) return;
-        if (n.t === 'pong') {
-          const took = performance.now() - num(n.n);
-          r.ping = r.ping < 0 ? took : r.ping * .6 + took * .4;
-          game._net_latency(ms(r.ping));
-          game._net_info(r.me, ms(server.ping), 0);
-        } else if (n.t === 'add') meet(n.f);
+        if (n.t === 'add') meet(n.f);
         else if (n.t === 'gone') gone(num(n.i));
         else if (n.t === 'bye') lost(true);
         else if (n.t === 'move') { r.link = null; c.close(); clearInterval(r.timer); look(); }
@@ -1070,7 +1049,7 @@ StickWalk().then(game => {
         const b = new ArrayBuffer(REC);
         pack(new DataView(b), 0, r.me);
         if (c.open) c.send(b);
-        if (beats++ % 6 === 0) text(c, { t: 'ping', n: performance.now(), was: Math.round(r.ping) });
+        if (beats++ % 6 === 0) game._net_info(r.me, ms(server.ping), 0);
       }, RATE_MS);
       return true;
     };
@@ -1152,11 +1131,7 @@ StickWalk().then(game => {
         if (f.rec) people.push({ rec: f.rec, pos: f.pos, i });
       });
       r.people = people.length;
-      if (full) {
-        const known = r.seats.filter(f => f && f.ping >= 0).map(f => f.ping);
-        game._net_latency(known.length ? Math.round(known.reduce((a, b) => a + b) / known.length) : people.length > 1 ? -1 : -2);
-        game._net_info(r.me, ms(server.ping), 0);
-      }
+      if (full) game._net_info(r.me, ms(server.ping), 0);
       for (const f of r.seats) {
         if (!f || !f.c || !f.c.open || (f.c.dataChannel && f.c.dataChannel.bufferedAmount > 65536)) continue;
         const near = people.filter(p => p.rec !== f.rec && (full || Math.abs(p.pos - f.pos) < NEAR));
@@ -1192,10 +1167,6 @@ StickWalk().then(game => {
         const m = parse(d);
         if (!m) return;
         if (m.t === 'peek') return text(c, { t: 'am', hub: peer.id });
-        if (m.t === 'ping') {
-          if (f && f.c === c) f.ping = ms(m.was);
-          return text(c, { t: 'pong', n: num(m.n) });
-        }
         if (m.t === 'bye') return out();
         if (m.t !== 'hello' || seat >= 0) return;
         clearTimeout(idle);

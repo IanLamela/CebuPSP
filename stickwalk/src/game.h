@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "3.4.0"
+#define GAME_VERSION "3.4.1"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
@@ -76,7 +76,6 @@ void net_pals_done(int roam);
 void net_pal(int i, int state); /* 0 stranger, 1 asked them, 2 friend, 3 they asked */
 void net_cooldown(int ms);
 void net_wait(int ms);
-void net_latency(int ms);
 void net_host(int i);
 double net_mine(int field);
 void net_friend(int i, int used, int who, double pos, double speed, double phase,

@@ -1,5 +1,11 @@
 # StickWalk version history
 
+## 3.4.1 - 2027-01-02 (browser only)
+
+- While playing, the microphone button is an icon: green when on, crossed out when off
+- The ping is measured every 2 seconds
+- The latency line is gone from the panel behind the ping
+
 ## 3.4.0 - 2027-01-02 (browser only)
 
 - Ping is now measured the same way for everyone: from you to the server of the
