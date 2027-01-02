@@ -88,6 +88,7 @@ the game. Saves stay in that browser and are separate from the PSP's.
 
 **Multiplayer** is for 2 to 4 players. The host chooses Multiplayer, Host a game,
 and sends the 3 digit code to friends. They choose Join a game and type it.
+Each player then has to choose a character before the game can start.
 Everyone has a name of their own, and can turn a microphone on and off for the whole
 game to hear. There are no mods in multiplayer.
 Friends can still join after the start. The game ends when the host leaves.

@@ -5,6 +5,8 @@
 - The microphone can be turned on and off, in the lobby and while playing: click
   the button on the game screen, the one under it, or press V. Off lets go of the
   microphone completely
+- Everyone has to choose a character before entering the lobby, and the host can
+  only start once all players have
 
 ## 2.6.1 - 2027-01-02 (browser only)
 
