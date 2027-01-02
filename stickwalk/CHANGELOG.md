@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 3.5.0 - 2027-01-02 (browser only)
+
+- My friends says whether a friend is in the lobby, playing or in a full game, and
+  how many people are with them, in private games and in the freeroam
+
 ## 3.4.1 - 2027-01-02 (browser only)
 
 - While playing, the microphone button is an icon: green when on, crossed out when off

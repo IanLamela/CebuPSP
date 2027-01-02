@@ -838,11 +838,14 @@ StickWalk().then(game => {
         const a = this.seen.get(f.id), li = document.createElement('li'), name = document.createElement('b'), what = document.createElement('span');
         name.textContent = f.name;
         const code = a && Number.isInteger(a.code) && a.code >= 100 && a.code <= 999 ? a.code : 0;
-        what.textContent = a === undefined ? 'Checking...' : !a ? 'Offline' : a.at === 'free' ? 'In the freeroam' : code ? 'Hosting a game'
-          : a.at === 'game' || a.at === 'lobby' ? 'In a private game' : 'Online';
+        const n = a && Number.isInteger(a.n) && a.n >= 1 && a.n <= SEATS ? a.n : 0, full = a && n >= (a.at === 'free' ? SEATS : 4);
+        what.textContent = a === undefined ? 'Checking...' : !a ? 'Offline'
+          : a.at === 'free' ? (full ? 'Freeroam is full' : 'In the freeroam' + (n ? `, ${n} ${n === 1 ? 'person' : 'people'}` : ''))
+          : a.at !== 'game' && a.at !== 'lobby' ? 'Online'
+          : full ? 'Game is full' : (a.at === 'game' ? 'Playing' : 'In the lobby') + (n ? `, ${n} of 4 players` : '');
         li.className = a ? 'on' : '';
         li.append(name, what);
-        if (a && (code || a.at === 'free')) {
+        if (a && !full && (code || a.at === 'free')) {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'go';
@@ -877,7 +880,7 @@ StickWalk().then(game => {
         const id = String(c.peer).slice(HOME.length);
         if (!m || m.t !== 'who' || !String(c.peer).startsWith(HOME) || !pals.has(id)) return c.close();
         const r = room, at = !r ? 'menu' : r.open ? 'free' : game._net_playing() ? 'game' : 'lobby';
-        c.send({ t: 'am', name: myName, at, code: r && r.hosting && !r.open && r.seats.filter(Boolean).length < 3 ? r.code : 0 });
+        c.send({ t: 'am', name: myName, at, n: r ? r.list.filter(Boolean).length : 0, code: r && r.hosting && !r.open && r.seats.filter(Boolean).length < 3 ? r.code : 0 });
       }));
       p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 5000));
       p.on('error', e => {
@@ -902,7 +905,7 @@ StickWalk().then(game => {
         c = p.connect(HOME + id, { reliable: true, serialization: 'json' });
         if (!c) return end(null);
         c.on('open', () => c.send({ t: 'who' }));
-        c.on('data', m => m && m.t === 'am' && end({ name: m.name, at: m.at, code: m.code }));
+        c.on('data', m => m && m.t === 'am' && end({ name: m.name, at: m.at, n: m.n, code: m.code }));
         c.on('close', () => end(null));
         c.on('error', () => end(null));
       });

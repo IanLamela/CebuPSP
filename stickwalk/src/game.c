@@ -1574,6 +1574,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.5.0", {
+        "MY FRIENDS SHOWS WHO IS IN A LOBBY,",
+        "PLAYING, OR IN A FULL GAME" } },
     { "VERSION 3.4.1", {
         "MICROPHONE ICON WHILE PLAYING",
         "PING EVERY 2 SECONDS" } },
