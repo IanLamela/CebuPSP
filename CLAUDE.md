@@ -3,6 +3,16 @@
 PSP homebrew games. Each game has its own folder. The owner is not a
 programmer: explain things in plain words, without git jargon.
 
+## Current focus: the browser version
+
+The owner has put the PSP version on hold (2027-01-02, at StickWalk 2.2.0). Until
+they say otherwise, make changes for the browser version only (`stickwalk/web/`):
+
+- Rebuild `web/index.html` with `web/build.sh`. Do not rebuild `EBOOT.PBP` or the
+  `-PSP.zip`, and do not ask for PSP tests.
+- `src/game.c` and `src/audio.c` are shared with the PSP. Keep them compiling for
+  both, so the PSP version can be picked up again later.
+
 ## Versioning
 
 - Every change to a game gets a new version number, no matter how small.
