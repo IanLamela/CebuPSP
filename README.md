@@ -9,6 +9,7 @@ A pixel-art walk down an endless Colon Street, Cebu City, for the PSP.
 
 ![StickWalk in motion](stickwalk/screenshots/stickwalk.gif)
 
+**[Play in your browser](https://ianlamela.github.io/CebuPSP/stickwalk/web/)**, alone or with up to 3 friends ·
 **[Download for PSP](https://github.com/IanLamela/CebuPSP/raw/main/stickwalk/StickWalk-PSP.zip)** ·
 [How to install, controls and source code](stickwalk/) ·
 [Version history](stickwalk/CHANGELOG.md)

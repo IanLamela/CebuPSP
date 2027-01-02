@@ -1,5 +1,14 @@
 # StickWalk version history
 
+## 2.3.0 - 2027-01-02 (browser only)
+
+- Multiplayer: 2 to 4 players walk down Colon Street together in a private game.
+  The host gets a 3 digit code to send to friends, who choose Multiplayer, Join a
+  game, and type it
+- Everyone picks a character, and two players may pick the same one
+- The host chooses the weather and the time of day for everyone
+- Very quick taps on a phone are no longer missed
+
 ## 2.2.0 - 2027-01-02
 
 - Your saved walk shows up in the PSP's Saved Data Utility, with the Reborn

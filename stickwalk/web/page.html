@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>StickWalk Colon Street</title>
-<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather and save the walk. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
+<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather, save the walk, or walk with up to three friends in a private game joined with a 3 digit code. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Pixelify+Sans:wght@700&display=swap">
 <style>
@@ -12,7 +12,7 @@
 html,body{height:100%}
 body{margin:0;color-scheme:light;background:var(--pave);color:var(--ink);font:500 16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
 .street{background:linear-gradient(#4aa3e8,#c4ecf5);padding:20px 16px 0;display:grid;justify-items:center}
-.shop{width:min(100%,960px,calc((100dvh - 350px)*1.765));min-width:min(100%,300px);background:#eadfc0;border:solid #b2a992;border-width:6px 6px 0;box-shadow:14px 0 0 #a9c0d0}
+.shop{width:min(100%,960px,calc((100dvh - 385px)*1.765));min-width:min(100%,300px);background:#eadfc0;border:solid #b2a992;border-width:6px 6px 0;box-shadow:14px 0 0 #a9c0d0}
 .sign{background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px}
 h1{font:700 clamp(28px,6vw,42px)/1.05 "Pixelify Sans",monospace;margin:0}
 .awning{height:26px;background:repeating-linear-gradient(90deg,var(--orange) 0 24px,#fff 24px 48px);-webkit-mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat;mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat}
@@ -35,6 +35,8 @@ kbd{font:700 14px/1 Figtree,system-ui,sans-serif;background:var(--ink);color:#ff
 .cross button,.face button{min-height:0}
 .face button{border-radius:50%;font-size:20px}
 .u{grid-area:1/2}.l{grid-area:2/1}.r{grid-area:2/3}.d{grid-area:3/2}
+.nums{display:none;grid-column:1/-1;grid-template-columns:repeat(5,1fr);gap:8px}.joining .nums{display:grid}
+#invite{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;max-width:960px;margin:0 auto 12px;padding:10px 14px;background:var(--ochre);border:2px solid var(--ink)}#invite[hidden]{display:none}#invite span{flex:1 1 220px}#invite button{padding:0 14px}
 .row{grid-column:1/-1;display:flex;gap:8px}.row button{flex:1}
 p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
 @media(pointer:coarse){.pad{display:grid}.keys{display:none}.shop{width:min(100%,960px)}.street{padding:10px 8px 0}}
@@ -51,6 +53,7 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
 </div>
 <div class="kerb"></div>
 <div class="pave">
+  <div id="invite" hidden><span id="invitetext" role="status"></span><button id="copy" type="button">Copy invite</button></div>
   <ul class="keys">
     <li><kbd>→</kbd> Walk forward</li>
     <li><kbd>R</kbd> or <kbd>Shift</kbd> Run</li>
@@ -61,13 +64,15 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
     <li><kbd>L</kbd> Mod menu: weather, speed</li>
     <li><kbd>T</kbd> Music on, off</li>
     <li><kbd>↑</kbd> <kbd>↓</kbd> Choose in menus</li>
+    <li><kbd>0</kbd> to <kbd>9</kbd> Type a friend's code</li>
   </ul>
   <div class="pad" id="pad">
+    <div class="nums" id="nums"></div>
     <div class="row"><button type="button" data-k="mod">Mod menu</button><button type="button" data-k="start">Start</button><button type="button" data-k="run">Run</button></div>
     <div class="cross"><button type="button" class="u" data-k="up" aria-label="Up">▲</button><button type="button" class="l" data-k="left" aria-label="Left">◀</button><button type="button" class="r" data-k="right" aria-label="Right">▶</button><button type="button" class="d" data-k="down" aria-label="Down">▼</button></div>
     <div class="face"><button type="button" class="u" data-k="triangle" aria-label="Triangle: music">△</button><button type="button" class="l" data-k="square" aria-label="Square: save while paused">□</button><button type="button" class="r" data-k="circle" aria-label="Circle: auto-walk, back">○</button><button type="button" class="d" data-k="cross" aria-label="Cross: jump, select">✕</button></div>
   </div>
-  <p id="note">Your walk is saved in this browser only. To save, pause, then press S or the □ button.</p>
+  <p id="note">Walks are saved in this browser only: pause, then press S or □. Friends can join you from Multiplayer in the main menu.</p>
 </div>
 <!--GAME-->
 <script>
@@ -82,19 +87,29 @@ StickWalk().then(game => {
   /* ---- input: what is held, by whom, and what was pressed since last step */
   const held = {};
   let pressed = 0;
+  const tapped = new Set(); /* so a tap shorter than a frame still counts */
   const down = (k, who) => {
     if (!held[k]) held[k] = new Set();
     if (!held[k].size) pressed |= PRESS[k] || 0;
     held[k].add(who);
+    tapped.add(k);
     wake();
   };
   const up = (k, who) => held[k] && held[k].delete(who);
-  const on = k => !!(held[k] && held[k].size);
+  const on = k => tapped.has(k) || !!(held[k] && held[k].size);
   const release = () => { for (const k in held) held[k].clear(); };
 
   addEventListener('keydown', e => {
     const k = KEYS[e.code];
-    if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
+    if (digit || e.code === 'Backspace') {
+      if (!game._net_screen_join()) return;
+      e.preventDefault();
+      if (!e.repeat) { game._net_type(digit ? +digit[2] : -1); wake(); }
+      return;
+    }
+    if (!k) return;
     if (e.target.closest('button') && (e.code === 'Enter' || e.code === 'Space')) return;
     e.preventDefault();
     if (!e.repeat) down(k, e.code);
@@ -111,7 +126,7 @@ StickWalk().then(game => {
     if (b) { down(b.dataset.k, id); b.classList.add('held'); fingers.set(id, b); }
     else if (was) fingers.set(id, null);
   };
-  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('#pad button'); };
+  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('#pad button[data-k]'); };
   $('pad').addEventListener('pointerdown', e => {
     if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
     e.preventDefault();
@@ -121,6 +136,13 @@ StickWalk().then(game => {
   for (const n of ['pointerup', 'pointercancel'])
     addEventListener(n, e => { touch('p' + e.pointerId, null); fingers.delete('p' + e.pointerId); wake(); });
   $('pad').addEventListener('contextmenu', e => e.preventDefault());
+
+  /* A number pad for the code, on phones. */
+  $('nums').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => `<button type="button" data-d="${d}">${d}</button>`).join('');
+  $('nums').addEventListener('pointerdown', e => {
+    const b = e.target.closest('button');
+    if (b) game._net_type(+b.dataset.d);
+  });
 
   /* Standard gamepad layout: 0 cross, 1 circle, 2 square, 3 triangle. */
   const PAD = { 0: 'cross', 1: 'circle', 2: 'square', 3: 'triangle', 4: 'mod', 5: 'run', 9: 'start',
@@ -199,12 +221,153 @@ StickWalk().then(game => {
     if (document.hidden) { if (sound) sound.suspend().catch(() => {}); } else if (sound) wake();
   });
 
+  /* ---- playing with friends ------------------------------------------------
+   * PeerJS's free service only introduces the browsers to each other; after that
+   * they talk directly. Friends send the host where they are, and the host sends
+   * everyone the whole picture, 15 times a second. */
+  const PEER_OPTIONS = {};
+  const ROOM = 'stickwalk-colon-st-v1-', HOST = 1, JOIN = 2, LEAVE = 3;
+  const NO_GAME = 1, FULL = 2, NO_SERVICE = 3, HOST_LEFT = 4, LOST = 5, NOT_HERE = 6;
+  const QUIET = 45000; /* a friend not heard from for this long has gone */
+  const LINK = 'https://ianlamela.github.io/CebuPSP/stickwalk/web/';
+  let room = null;
+
+  const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
+  /* In a hidden tab the game stands still, so say so. */
+  const mine = () => [0, 1, 2, 3, 4, 5, 6].map(i => document.hidden && (i === 2 || i === 6) ? 0 : game._net_mine(i));
+  const show = (slot, p) => Array.isArray(p)
+    ? game._net_friend(slot, 1, ...[0, 1, 2, 3, 4, 5, 6].map(i => num(p[i])))
+    : game._net_friend(slot, 0, 0, 0, 0, 0, 0, 0, 0);
+
+  const close = () => {
+    const r = room;
+    room = null;
+    $('invite').hidden = true;
+    if (!r) return;
+    clearInterval(r.timer);
+    clearTimeout(r.limit);
+    for (const c of r.hosting ? r.seats : [r.host]) try { if (c && c.open) c.send({ t: 'bye' }); } catch (e) { /* gone */ }
+    setTimeout(() => r.peer && r.peer.destroy(), 300); /* let the goodbye out */
+  };
+  const fail = why => { close(); game._net_failed(why); game._net_request(); };
+
+  const friends = ask => {
+    close();
+    if (ask === LEAVE) return;
+    if (!window.RTCPeerConnection || (location.origin === 'null' && location.protocol !== 'file:') || /claude/.test(location.hostname)) return fail(NOT_HERE);
+    if (ask === HOST) host(0); else join(String(game._net_code()).padStart(3, '0'));
+  };
+
+  const host = tries => {
+    const code = 100 + Math.floor(Math.random() * 900);
+    const r = room = { hosting: true, seats: [null, null, null, null], news: [], heard: [] };
+    const peer = r.peer = new Peer(ROOM + code, PEER_OPTIONS);
+    r.limit = setTimeout(() => room === r && fail(NO_SERVICE), 15000);
+    peer.on('open', () => {
+      if (room !== r || r.timer) return;
+      clearTimeout(r.limit);
+      game._net_ready(code, 0);
+      $('invitetext').textContent = `Your code is ${code}. Friends open the game, choose Multiplayer, then Join a game.`;
+      $('copy').textContent = 'Copy invite';
+      $('copy').onclick = () => {
+        $('copy').blur();
+        navigator.clipboard.writeText(`Play StickWalk with me! Open ${LINK} then choose Multiplayer, Join a game, and type ${code}`)
+          .then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Could not copy'; });
+      };
+      $('invite').hidden = false;
+      r.timer = setInterval(() => {
+        const now = Date.now(), all = [mine(), null, null, null];
+        for (let i = 1; i < 4; i++) {
+          if (r.seats[i] && now - r.heard[i] > QUIET) { r.seats[i].close(); empty(i); }
+          if (r.seats[i]) all[i] = r.news[i] || null;
+        }
+        const m = { t: 'all', p: all, w: document.hidden ? null : [0, 1, 2, 3, 4].map(i => game._net_world(i)), on: game._net_playing() };
+        for (const c of r.seats) if (c && c.open) c.send(m);
+      }, 66);
+    });
+    const empty = i => { r.seats[i] = null; r.news[i] = null; if (room === r) show(i, null); };
+    peer.on('connection', c => {
+      c.on('open', () => {
+        const i = room === r ? r.seats.indexOf(null, 1) : -1;
+        if (i < 0) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; }
+        r.seats[i] = c;
+        r.heard[i] = Date.now();
+        c.send({ t: 'hi', me: i });
+        c.on('data', m => {
+          if (room !== r || r.seats[i] !== c || !m) return;
+          r.heard[i] = Date.now();
+          if (m.t === 'me' && Array.isArray(m.p)) { r.news[i] = m.p.slice(0, 7).map(num); show(i, r.news[i]); }
+          if (m.t === 'bye') empty(i);
+        });
+        const gone = () => r.seats[i] === c && empty(i);
+        c.on('close', gone);
+        c.on('error', gone);
+      });
+    });
+    peer.on('disconnected', () => { /* friends in the game stay; this lets new ones in */
+      if (room === r && r.timer) setTimeout(() => { if (room === r && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000);
+    });
+    peer.on('error', e => {
+      if (room !== r) return;
+      if (e.type === 'unavailable-id' && !r.timer) { /* someone has that code: pick another */
+        clearTimeout(r.limit);
+        peer.destroy();
+        room = null;
+        if (tries < 8) host(tries + 1); else fail(NO_SERVICE);
+      } else if (!r.timer) fail(NO_SERVICE);
+    });
+  };
+
+  const join = code => {
+    const r = room = { hosting: false }, peer = r.peer = new Peer(PEER_OPTIONS);
+    r.limit = setTimeout(() => room === r && fail(r.found ? LOST : NO_SERVICE), 20000);
+    peer.on('open', () => {
+      if (room !== r || r.host) return;
+      r.found = true;
+      const c = r.host = peer.connect(ROOM + code, { reliable: true, serialization: 'json' });
+      c.on('data', m => {
+        if (room !== r || !m) return;
+        r.heard = Date.now();
+        if (m.t === 'full') fail(FULL);
+        else if (m.t === 'bye') fail(HOST_LEFT);
+        else if (m.t === 'hi' && !r.timer && m.me >= 1 && m.me <= 3) {
+          clearTimeout(r.limit);
+          r.me = m.me;
+          game._net_ready(+code, r.me);
+          r.timer = setInterval(() => {
+            if (Date.now() - r.heard > QUIET) return fail(LOST);
+            if (c.open) c.send({ t: 'me', p: mine() });
+          }, 66);
+        } else if (m.t === 'all' && r.timer && Array.isArray(m.p)) {
+          for (let i = 0; i < 4; i++) if (i !== r.me) show(i, m.p[i]);
+          if (m.on && !game._net_playing()) game._net_go(m.p[0] ? num(m.p[0][1]) : 0);
+          if (Array.isArray(m.w)) game._net_set_world(...[0, 1, 2, 3, 4].map(i => num(m.w[i])));
+        }
+      });
+      const gone = () => room === r && fail(LOST);
+      c.on('close', gone);
+      c.on('error', gone);
+    });
+    peer.on('error', e => {
+      if (room !== r || r.timer) return; /* once connected, the service is not needed */
+      fail(e.type === 'peer-unavailable' ? NO_GAME : NO_SERVICE);
+    });
+  };
+  addEventListener('pagehide', () => { if (room) fail(LOST); });
+  document.addEventListener('visibilitychange', () => { /* back from sending the code */
+    const p = room && room.hosting && room.timer && room.peer;
+    if (!document.hidden && p && p.disconnected && !p.destroyed) p.reconnect();
+  });
+
   /* ---- the game loop: always 60 steps a second, whatever the screen does */
   const ctx = $('view').getContext('2d'), image = ctx.createImageData(240, 136);
   const step = () => {
     game._web_step(on('right') - on('left'), on('down') - on('up'), +on('run'), +on('mod'), pressed);
     pressed = 0;
+    tapped.clear();
     save();
+    const ask = game._net_request();
+    if (ask) friends(ask);
   };
   let last = 0, owed = 0, drawn = 0;
   const frame = now => {
@@ -227,6 +390,7 @@ StickWalk().then(game => {
     ctx.putImageData(image, 0, 0);
     if (drawn) game._web_frame_time(Math.round((now - drawn) * 1000), Math.round((performance.now() - t) * 1000));
     drawn = now;
+    $('pad').classList.toggle('joining', !!game._net_screen_join());
   };
 
   if (document.fullscreenEnabled) {

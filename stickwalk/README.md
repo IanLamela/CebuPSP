@@ -86,6 +86,13 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 keyboard, a gamepad or the buttons on a phone screen. The keys are listed under
 the game. Saves stay in that browser and are separate from the PSP's.
 
+**Multiplayer** is for 2 to 4 players. The host chooses Multiplayer, Host a game,
+and sends the 3 digit code to friends. They choose Join a game and type it.
+Friends can still join after the start. The game ends when the host leaves.
+[PeerJS](https://peerjs.com) and its free public service introduce the browsers
+to each other, and after that they connect directly. So players' browsers can see
+each other's internet address, and some strict networks block it.
+
 To build it, install [Emscripten](https://emscripten.org) and run `web/build.sh`.
 
 ## Build

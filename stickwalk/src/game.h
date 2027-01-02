@@ -3,7 +3,11 @@
 #define GAME_H
 #include <stdint.h>
 
-#define GAME_VERSION "2.2.0"
+#ifdef WEB
+#define GAME_VERSION "2.3.0"
+#else
+#define GAME_VERSION "2.2.0" /* the PSP version is on hold */
+#endif
 
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240
@@ -39,4 +43,21 @@ int game_save(const void **data, int *file, int quitting);
 int game_save_listing(char title[64], char detail[128]);
 void game_save_done(int ok, int listed);
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
+
+#ifdef WEB /* playing with friends; see the end of game.c */
+enum { WEB_NOTHING, WEB_HOST, WEB_JOIN, WEB_LEAVE };
+int net_request(void);
+int net_code(void);
+int net_screen_join(void);
+void net_type(int digit);
+void net_ready(int code, int slot);
+void net_failed(int notice);
+void net_go(double at);
+int net_playing(void);
+double net_mine(int field);
+void net_friend(int i, int used, int who, double pos, double speed, double phase,
+                double height, double rise, double moving);
+double net_world(int field);
+void net_set_world(double anim, double time, int weather, int freeze, int cheats);
+#endif
 #endif
