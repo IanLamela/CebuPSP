@@ -10,6 +10,9 @@ they say otherwise, make changes for the browser version only (`stickwalk/web/`)
 
 - Rebuild `web/index.html` with `web/build.sh`. Do not rebuild `EBOOT.PBP` or the
   `-PSP.zip`, and do not ask for PSP tests.
+- Whenever an update is done, send the owner the direct link:
+  https://ianlamela.github.io/CebuPSP/stickwalk/web/ and say whether the update is
+  live there yet.
 - `src/game.c` and `src/audio.c` are shared with the PSP. Keep them compiling for
   both, so the PSP version can be picked up again later.
 
