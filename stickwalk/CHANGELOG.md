@@ -1,5 +1,12 @@
 # StickWalk version history
 
+## 2.9.0 - 2027-01-02 (browser only)
+
+- When a newer version is out, the main menu shows an Update now button. The game
+  checks when it opens, when you come back to it, and every 5 minutes
+- The host can remove a player from the lobby: click Kick, then Sure. Everyone sees
+  who was removed
+
 ## 2.8.0 - 2027-01-02 (browser only)
 
 - When a friend leaves, everyone sees who it was, in the lobby and while playing.

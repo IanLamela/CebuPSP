@@ -96,6 +96,9 @@ Friends can still join after the start. The game ends when the host leaves.
 to each other, and after that they connect directly. So players' browsers can see
 each other's internet address, and some strict networks block it.
 
+An open page compares itself with `web/version.txt`, which the build writes, and
+offers to update when that is newer.
+
 To build it, install [Emscripten](https://emscripten.org) and run `web/build.sh`.
 
 ## Build

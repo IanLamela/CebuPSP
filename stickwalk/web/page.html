@@ -17,6 +17,7 @@ body{margin:0;color-scheme:light;background:var(--pave);color:var(--ink);font:50
 h1{font:700 clamp(28px,6vw,42px)/1.05 "Pixelify Sans",monospace;margin:0}
 .awning{height:26px;background:repeating-linear-gradient(90deg,var(--orange) 0 24px,#fff 24px 48px);-webkit-mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat;mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat}
 .screen{position:relative;margin:6px 10px 0;background:#14161f;padding:6px}
+#update{position:absolute;left:50%;bottom:5%;transform:translateX(-50%);background:var(--ochre);padding:0 16px;white-space:nowrap;box-shadow:0 0 0 3px #14162a}#update[hidden]{display:none}
 #names{position:absolute;inset:0;display:grid;place-items:center;padding:8px;background:#14161f99}#names[hidden]{display:none}
 #names>div{width:min(100%,360px);background:#14162a;color:#e8ecff;border:2px solid #e8ecff;padding:12px 16px;display:grid;gap:8px}
 #names label{font-weight:700;font-size:18px}
@@ -101,6 +102,7 @@ button[hidden]{display:none!important}.touch .pave #micsay:not([hidden]){display
     <div class="sign"><h1>StickWalk</h1><button id="full" type="button" hidden>Full screen</button></div>
     <div class="awning"></div>
     <div class="screen" id="screen"><canvas id="view" width="240" height="136" role="img" aria-label="The StickWalk game screen"></canvas>
+      <button type="button" id="update" hidden></button>
       <form id="names" hidden novalidate><div>
         <label for="name">Your name</label>
         <input id="name" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="namesay">
@@ -365,7 +367,7 @@ StickWalk().then(game => {
    * everyone the whole picture, 15 times a second. */
   const PEER_OPTIONS = {};
   const ROOM = 'stickwalk-colon-st-v2-', HOST = 1, JOIN = 2, LEAVE = 3;
-  const NO_GAME = 1, FULL = 2, NO_SERVICE = 3, HOST_LEFT = 4, LOST = 5, NOT_HERE = 6, TAKEN = 7;
+  const NO_GAME = 1, FULL = 2, NO_SERVICE = 3, HOST_LEFT = 4, LOST = 5, NOT_HERE = 6, KICKED = 7, TAKEN = 8;
   const QUIET = 45000; /* a friend not heard from for this long has gone */
   const LINK = 'https://ianlamela.github.io/CebuPSP/stickwalk/web/';
   let room = null;
@@ -427,6 +429,15 @@ StickWalk().then(game => {
     const list = () => r.seats.map((f, i) => i === 0 ? { name: myName, id: peer.id, ping: average(), mic: voice.state === 'on' }
       : f && { name: f.name, id: f.c.peer, ping: f.ping, mic: f.mic });
     const empty = i => { r.seats[i] = null; r.round = 0; if (room === r) show(i, null); };
+    r.kick = i => {
+      const f = r.seats[i];
+      if (!f) return;
+      f.c.send({ t: 'kicked' });
+      setTimeout(() => f.c.close(), 500);
+      game._net_kicked(i);
+      empty(i);
+      for (const g of r.seats) if (g && g.c.open) g.c.send({ t: 'kick', i });
+    };
     r.limit = setTimeout(() => room === r && fail(NO_SERVICE), 15000);
     peer.on('open', () => {
       if (room !== r || r.timer) return;
@@ -500,6 +511,8 @@ StickWalk().then(game => {
     });
   };
 
+  const kick = i => { if (room && room.kick) room.kick(i); }; /* only a host's room has it */
+
   const join = code => {
     const r = room = { hosting: false, list: [], ping: -1, round: 0 }, peer = r.peer = new Peer(PEER_OPTIONS);
     r.limit = setTimeout(() => room === r && fail(r.found ? LOST : NO_SERVICE), 20000);
@@ -513,6 +526,8 @@ StickWalk().then(game => {
         r.heard = Date.now();
         if (m.t === 'full') fail(FULL);
         else if (m.t === 'taken') fail(TAKEN);
+        else if (m.t === 'kicked') fail(KICKED);
+        else if (m.t === 'kick') { if (m.i !== r.me) game._net_kicked(num(m.i)); }
         else if (m.t === 'bye') fail(HOST_LEFT);
         else if (m.t === 'hi' && !r.timer && m.me >= 1 && m.me <= 3) {
           clearTimeout(r.limit);
@@ -678,6 +693,7 @@ StickWalk().then(game => {
   const step = () => {
     const c = clicks.shift() || 0;
     if (c & 16) voice.toggle();
+    for (const i of [1, 2, 3]) if (c & 16 << i) kick(i);
     game._web_step((c >> 3 & 1) - (c >> 2 & 1) || on('right') - on('left'), on('down') - on('up'),
       +on('run'), +on('mod'), pressed | c & 3);
     pressed = 0;
@@ -686,6 +702,47 @@ StickWalk().then(game => {
     const ask = game._net_request();
     if (ask) friends(ask);
   };
+  /* ---- newer versions: version.txt beside this page names the latest one --- */
+  const BUILD = '__VERSION__';
+  let atMenu = false;
+  const news = {
+    latest: '', checked: 0,
+    newer(v) {
+      const a = v.split('.').map(Number), b = BUILD.split('.').map(Number);
+      for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+      return false;
+    },
+    async check() {
+      if (!/^https?:/.test(location.protocol) || Date.now() - this.checked < 60000) return;
+      this.checked = Date.now();
+      try {
+        const r = await fetch('version.txt?' + Date.now(), { cache: 'no-store' });
+        const v = r.ok ? (await r.text()).trim() : '';
+        if (/^\d+\.\d+\.\d+$/.test(v) && this.newer(v) && v !== this.latest) {
+          this.latest = v;
+          $('update').textContent = `Version ${v}: Update now`;
+        }
+      } catch (e) { /* offline: ask again later */ }
+      this.show();
+    },
+    show() { $('update').hidden = !(this.latest && atMenu); },
+    async get() {
+      const b = $('update');
+      b.disabled = true;
+      b.textContent = 'Updating...';
+      try { /* replace the browser's saved copy, and make sure it is the new one */
+        const r = await fetch(location.pathname, { cache: 'reload' });
+        if (r.ok && (await r.text()).includes(`const BUILD = '${this.latest}'`)) return location.reload();
+      } catch (e) { /* say so below */ }
+      b.disabled = false;
+      b.textContent = 'Not ready. Try in a minute';
+    }
+  };
+  $('update').addEventListener('click', () => news.get());
+  setInterval(() => document.hidden || news.check(), 5 * 60000);
+  document.addEventListener('visibilitychange', () => document.hidden || news.check());
+  news.check();
+
   let last = 0, owed = 0, drawn = 0, shown = '';
   let lock = null; /* auto-walk should not let the phone fall asleep */
   const awake = async on => {
@@ -703,6 +760,8 @@ StickWalk().then(game => {
     const playing = s & 1;
     $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '') + (s & 4 ? ' inmods' : '') + (page > 1 ? ' naming' : '');
     nameBox(page);
+    atMenu = !!(s & 128);
+    news.show();
     $('b-pause').textContent = s & 2 ? 'Resume' : 'Pause';
     $('b-pause').disabled = !playing || !!(s & 4);
     $('b-mods').textContent = small ? s & 4 ? 'Close' : 'Mods' : s & 4 ? 'Close mod menu' : 'Mod menu';

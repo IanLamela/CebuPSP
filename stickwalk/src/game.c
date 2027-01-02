@@ -377,6 +377,7 @@ typedef struct {
     float speed, phase, height, rise, moving; /* moving: real pixels per frame */
     double pos;                               /* pixels */
     char name[NAME_MAX + 1];
+    int kicked;
     int ping, mic; /* ms to the host, or the host's average; -1 unknown */
 } Friend;
 
@@ -385,6 +386,7 @@ static struct {
     int taken;           /* asked for another name, to try the same game again */
     int digit[3], at;    /* the code being typed */
     int notice, back;    /* a message to show, and where to go after it */
+    int kick, sure;      /* a seat the host may be removing, and steps left to confirm */
     double last_pos;
     Friend f[PLAYERS];
     struct { char text[32]; int slot, left; } news[3]; /* oldest first; left: steps to show */
@@ -392,9 +394,9 @@ static struct {
 
 static const char *const notices[] = { "", "NO GAME FOUND WITH THAT CODE", "THAT GAME IS FULL",
     "COULD NOT REACH THE GAME SERVICE", "THE HOST LEFT THE GAME", "CONNECTION LOST",
-    "FRIENDS ONLY WORK ON THE PUBLIC WEB PAGE" };
+    "FRIENDS ONLY WORK ON THE PUBLIC WEB PAGE", "THE HOST REMOVED YOU FROM THE GAME" };
 #define HOST_LEFT 4
-#define NAME_TAKEN 7 /* not a notice: the name page says it */
+#define NAME_TAKEN 8 /* not a notice: the name page says it */
 #define NNOTICES ((int)(sizeof notices / sizeof *notices))
 
 static int net_on(void) { return net.state == NET_PLAYING; }
@@ -1437,7 +1439,7 @@ static void panel(int x, int y, int w, int h, const char *name) {
 
 #ifdef WEB
 /* Parts of the screen that can be clicked, noted down as they are drawn. */
-enum { PRESS_CROSS = 1, PRESS_CIRCLE = 2, PRESS_MIC = 16 };
+enum { PRESS_CROSS = 1, PRESS_CIRCLE = 2, PRESS_MIC = 16, PRESS_KICK = 32 /* and 64, 128: seats 2 to 4 */ };
 
 static struct { int x, y, w, h, *var, val, hover, press, dir; } zones[48];
 static int nzones;
@@ -1552,6 +1554,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.9.0", {
+        "BUTTON TO UPDATE TO A NEWER VERSION",
+        "THE HOST CAN REMOVE A PLAYER" } },
     { "VERSION 2.8.0", { 
         "SEE WHO LEFT A GAME WITH FRIENDS",
         "REMINDER TO TURN ON THE MICROPHONE" } },
@@ -1795,13 +1800,15 @@ static void tell_left(int i) {
         memmove(net.news, net.news + 1, sizeof net.news - sizeof *net.news);
     int n = 0;
     while (n < NEWS - 1 && net.news[n].left) n++;
-    snprintf(net.news[n].text, sizeof net.news[n].text, "%s LEFT THE GAME", name);
+    snprintf(net.news[n].text, sizeof net.news[n].text, net.f[i].kicked ? "%s WAS REMOVED" : "%s LEFT THE GAME", name);
+    net.f[i].kicked = 0;
     net.news[n].slot = i;
     net.news[n].left = 5 * 60;
     audio.blips++;
 }
 
 static void news_update(void) {
+    if (net.sure) net.sure--;
     for (int i = 0; i < NEWS; i++)
         if (net.news[i].left) net.news[i].left--;
     while (!net.news[0].left && (net.news[1].left || net.news[2].left)) {
@@ -1955,6 +1962,14 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             if (f->mic) draw_mic(cx + 92, cy + 11);
             if (i == 0) text(cx + 68, cy + 13, "HOST", 1, GOLD);
             draw_ping(cx + 28, cy + 22, f->ping);
+            if (net.hosting && !me) { /* the host may remove a friend, with a second click */
+                int sure = net.sure && net.kick == i;
+                button(cx + 72, cy + 21, 28, sure ? "SURE" : "KICK", PRESS_KICK << (i - 1));
+                if (sure) {
+                    rect(cx + 73, cy + 22, 26, 9, pack(216, 64, 60));
+                    text_center(cx + 86, cy + 24, "SURE", 1, EDGE);
+                }
+            }
             if (me) { /* change your own character */
                 arrow(cx + 72, cy + 20, -1);
                 arrow(cx + 87, cy + 20, 1);
@@ -2626,7 +2641,8 @@ int web_context(void) {
 
 int web_state(void) { /* for the buttons under the game */
     return (ui.screen == PLAYING) | g.paused << 1 | mod.open << 2 | (g.autowalk != 0) << 3
-         | (audio.music != 0) << 4 | (ui.cheats && !net_on()) << 5 | (net.state >= NET_LOBBY) << 6;
+         | (audio.music != 0) << 4 | (ui.cheats && !net_on()) << 5 | (net.state >= NET_LOBBY) << 6
+         | (ui.screen == MAIN_MENU) << 7;
 }
 
 void web_set_touch(int on) { web_touch = on; }
@@ -2654,7 +2670,8 @@ int web_hover(int x, int y) {
     return 1;
 }
 
-/* Returns what to press: 1 cross, 2 circle, 4 left, 8 right, 16 microphone. */
+/* Returns what to press: 1 cross, 2 circle, 4 left, 8 right, 16 microphone,
+ * 32, 64 or 128 to remove the friend in seat 2, 3 or 4. */
 int web_click(int x, int y, int reach) {
     int i = find_zone(x, y, reach);
     if (i < 0) return 0;
@@ -2663,6 +2680,17 @@ int web_click(int x, int y, int reach) {
         if (!zones[i].press && !zones[i].dir) audio.blips++;
     }
     ui.held = 0; /* so a quick second click counts as well */
+    if (zones[i].press >= PRESS_KICK) { /* the first click only asks */
+        int seat = zones[i].press / PRESS_KICK;
+        seat = seat == 4 ? 3 : seat;
+        if (!net.sure || net.kick != seat) {
+            net.kick = seat;
+            net.sure = 3 * 60;
+            audio.blips++;
+            return 0;
+        }
+        net.sure = 0;
+    }
     return zones[i].press | (zones[i].dir < 0) << 2 | (zones[i].dir > 0) << 3;
 }
 #endif
@@ -2689,6 +2717,10 @@ void net_named(int i) {
     for (const char *c = name_in; n < NAME_MAX && *c; c++)
         if ((*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) net.f[i].name[n++] = *c;
     net.f[i].name[n] = 0;
+}
+
+void net_kicked(int i) {
+    if (between(i, 1, PLAYERS - 1)) net.f[i].kicked = 1;
 }
 
 void net_info(int i, int ping, int mic) {
@@ -2785,6 +2817,7 @@ void net_friend(int i, int used, int who, double pos, double speed, double phase
     if (!used) {
         if (f->used) tell_left(i);
         f->used = 0;
+        if (net.kick == i) net.sure = 0; /* the next one in that seat is someone else */
         return;
     }
     pos = pos >= -1e6 && pos < 1e9 ? pos : 0;

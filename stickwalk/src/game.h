@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "2.8.0"
+#define GAME_VERSION "2.9.0"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
@@ -62,6 +62,7 @@ char *net_name_buffer(void);
 void net_named(int i);
 void net_info(int i, int ping, int mic);
 void net_name_done(int ok);
+void net_kicked(int i); /* the next time i goes, say that the host removed them */
 void net_type(int digit);
 void net_ready(int code, int slot);
 void net_failed(int notice);
