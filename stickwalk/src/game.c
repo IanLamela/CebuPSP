@@ -387,11 +387,13 @@ static struct {
     int notice, back;    /* a message to show, and where to go after it */
     double last_pos;
     Friend f[PLAYERS];
+    struct { char text[32]; int slot, left; } news[3]; /* oldest first; left: steps to show */
 } net;
 
 static const char *const notices[] = { "", "NO GAME FOUND WITH THAT CODE", "THAT GAME IS FULL",
     "COULD NOT REACH THE GAME SERVICE", "THE HOST LEFT THE GAME", "CONNECTION LOST",
     "FRIENDS ONLY WORK ON THE PUBLIC WEB PAGE" };
+#define HOST_LEFT 4
 #define NAME_TAKEN 7 /* not a notice: the name page says it */
 #define NNOTICES ((int)(sizeof notices / sizeof *notices))
 
@@ -1550,6 +1552,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.8.0", { 
+        "SEE WHO LEFT A GAME WITH FRIENDS",
+        "REMINDER TO TURN ON THE MICROPHONE" } },
     { "VERSION 2.7.0", {
         "TURN THE MICROPHONE ON AND OFF, IN",
         "THE LOBBY AND WHILE PLAYING",
@@ -1780,8 +1785,44 @@ static void net_ui(const Input *in) {
     }
 }
 
+#define NEWS ((int)(sizeof net.news / sizeof *net.news))
+
+/* Tells everyone who has gone, for five seconds. */
+static void tell_left(int i) {
+    char name[NAME_MAX + 1];
+    memcpy(name, net.f[i].name, sizeof name);
+    if (net.news[NEWS - 1].left) /* full: the oldest makes room */
+        memmove(net.news, net.news + 1, sizeof net.news - sizeof *net.news);
+    int n = 0;
+    while (n < NEWS - 1 && net.news[n].left) n++;
+    snprintf(net.news[n].text, sizeof net.news[n].text, "%s LEFT THE GAME", name);
+    net.news[n].slot = i;
+    net.news[n].left = 5 * 60;
+    audio.blips++;
+}
+
+static void news_update(void) {
+    for (int i = 0; i < NEWS; i++)
+        if (net.news[i].left) net.news[i].left--;
+    while (!net.news[0].left && (net.news[1].left || net.news[2].left)) {
+        memmove(net.news, net.news + 1, sizeof net.news - sizeof *net.news);
+        net.news[NEWS - 1].left = 0;
+    }
+}
+
+static void draw_news(void) {
+    int y = mod.show_fps == FPS_GRAPH ? 76 : 5; /* clear of the graph */
+    for (int i = 0; i < NEWS && net.news[i].left; i++, y += 12) {
+        int w = text_width(net.news[i].text) + 10, x = (VIEW_W - w) / 2;
+        rect(x, y, w, 11, slot_color(net.news[i].slot));
+        rect(x + 1, y + 1, w - 2, 9, BACK);
+        text(x + 5, y + 3, net.news[i].text, 1, slot_color(net.news[i].slot));
+    }
+}
+
 /* Keeps friends moving smoothly between messages. */
 static void net_update(void) {
+    news_update();
     for (int i = 0; i < PLAYERS; i++) {
         Friend *f = &net.f[i];
         if (!f->used || i == net.me) continue;
@@ -1854,7 +1895,7 @@ static const char *mic_label(void) {
 }
 
 static void draw_net_ui(int x, int y, int w, int h, int mid) {
-    char buf[40];
+    char buf[48];
     if (ui.screen == FRIENDS) {
         static const char *const names[3] = { "HOST A GAME", "JOIN A GAME", "BACK" };
         static const char *const help[3] = { "GET A 3 DIGIT CODE TO SEND TO YOUR FRIENDS",
@@ -1892,7 +1933,11 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
         snprintf(buf, sizeof buf, "%03d", net.code);
         text(x + 20, y + 14, buf, 3, GOLD);
         const char *tell = net.hosting ? "SEND THIS CODE TO YOUR FRIENDS" : "WAITING FOR THE HOST TO START";
-        text(x + w + 16 - text_width(tell), y + 19, tell, 1, EDGE);
+        int last = NEWS - 1;
+        while (last > 0 && !net.news[last].left) last--;
+        if (net.news[last].left) tell = net.news[last].text;
+        text(x + w + 16 - text_width(tell), y + 19, tell, 1, net.news[last].left
+             ? slot_color(net.news[last].slot) : EDGE);
         for (int i = 0; i < PLAYERS; i++) {
             const Friend *f = &net.f[i];
             int cx = x + (i & 1) * 105, cy = y + 31 + (i >> 1) * 36, me = i == net.me;
@@ -1921,10 +1966,22 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
         int bx = mid - (a + (a ? 6 : 0) + m + 6 + q) / 2;
         if (go) { button(bx, y + h - 13, a, go, PRESS_CROSS); bx += a + 6; }
         button(bx, y + h - 13, m, mic, PRESS_MIC);
+        if (!net.f[net.me].mic) { /* playing with friends is better with voices */
+            const uint16_t glow = g.anim / 30 & 1 ? GOLD : pack(255, 150, 60);
+            rect(bx, y + h - 13, m, 11, EDGE);
+            rect(bx + 1, y + h - 12, m - 2, 9, glow);
+            text_center(bx + m / 2, y + h - 10, mic, 1, BACK);
+            rect(x - 3, y + 1, w + 22, 11, glow);
+            text_center(mid, y + 4, "TURN ON YOUR MIC AND TALK WITH YOUR FRIENDS", 1, BACK);
+            zone(x - 3, y, w + 22, 12, 0, 0, 0, PRESS_MIC, 0);
+        }
         button(bx + m + 6, y + h - 13, q, quit, PRESS_CIRCLE);
     } else if (ui.screen == NOTICE) {
         panel(x, y + 30, w, 50, "PLAY WITH FRIENDS");
-        text_center(mid, y + 50, notices[net.notice], 1, GOLD);
+        if (net.notice == HOST_LEFT && net.f[0].name[0])
+            snprintf(buf, sizeof buf, "%s LEFT, SO THE GAME ENDED", net.f[0].name);
+        else snprintf(buf, sizeof buf, "%s", notices[net.notice]);
+        text_center(mid, y + 50, buf, 1, GOLD);
         footer(mid, y + 69, "", "ENTER: OK", NULL);
     }
 }
@@ -2509,6 +2566,7 @@ void game_draw(uint16_t *canvas) {
     text(6, 6, buf, 2, pal[HUD]);
 
 #ifdef WEB
+    if (net_on()) draw_news();
     if (net_on()) button(5, 20, text_width(mic_label()) + 12, mic_label(), PRESS_MIC);
 #endif
     if (mod.show_fps == FPS_GRAPH) {
@@ -2666,6 +2724,7 @@ void net_type(int d) { /* a number key on the code screen; -1 rubs out */
 void net_ready(int code, int slot) {
     if (net.state != NET_CONNECTING || !between(slot, 0, PLAYERS - 1)) return;
     memset(net.f, 0, sizeof net.f);
+    memset(net.news, 0, sizeof net.news);
     net.code = code;
     net.me = slot;
     for (int i = 0; i < PLAYERS; i++) net.f[i].ping = -1;
@@ -2723,7 +2782,11 @@ void net_friend(int i, int used, int who, double pos, double speed, double phase
                 double height, double rise, double moving) {
     if (!between(i, 0, PLAYERS - 1) || i == net.me || !net.state) return;
     Friend *f = &net.f[i];
-    if (!used) { f->used = 0; return; }
+    if (!used) {
+        if (f->used) tell_left(i);
+        f->used = 0;
+        return;
+    }
     pos = pos >= -1e6 && pos < 1e9 ? pos : 0;
     double off = pos - f->pos;
     if (!f->used || fabs(off) > 90) f->pos = pos;

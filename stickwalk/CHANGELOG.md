@@ -1,5 +1,11 @@
 # StickWalk version history
 
+## 2.8.0 - not live yet (browser only)
+
+- When a friend leaves, everyone sees who it was, in the lobby and while playing.
+  If the host leaves, the message that ends the game says their name
+- The lobby has a bright reminder to turn on the microphone, until it is on
+
 ## 2.7.0 - 2027-01-02 (browser only)
 
 - The microphone can be turned on and off, in the lobby and while playing: click

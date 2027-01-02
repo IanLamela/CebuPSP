@@ -32,6 +32,9 @@ canvas{display:block;cursor:default;width:100%;aspect-ratio:240/136;image-render
 button{font:700 16px/1 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 button:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
 .held{background:var(--ochre)}
+.bar .call{background:var(--ochre);animation:call 1s steps(2,jump-none) infinite alternate}
+@keyframes call{to{background:var(--orange)}}
+@media(prefers-reduced-motion:reduce){.bar .call{animation:none}}
 .sign button{border-color:#fff;background:#0000;color:#fff;padding:0 14px}
 .keys{list-style:none;margin:0 auto;padding:14px 18px;max-width:960px;background:#f6f4ec;border:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 20px}
 .keys li{display:flex;gap:8px;align-items:center}
@@ -706,6 +709,7 @@ StickWalk().then(game => {
     $('b-mods').hidden = !!(s & 64);
     $('b-mic').hidden = !(s & 64);
     $('b-mic').disabled = voice.state === 'asking';
+    $('b-mic').classList.toggle('call', voice.state === 'off' && at !== IN_GAME);
     $('b-mic').textContent = { off: small ? 'Mic: off' : 'Turn on microphone', asking: small ? 'Mic...' : 'Asking...', on: small ? 'Mic: on' : 'Turn off microphone' }[voice.state];
     $('b-mods').disabled = !playing || !!(s & 2) || !(s & 32);
     $('b-auto').textContent = (small ? 'Auto: ' : 'Auto-walk: ') + (playing && s & 8 ? 'on' : 'off');
