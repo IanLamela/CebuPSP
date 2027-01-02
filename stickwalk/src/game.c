@@ -381,7 +381,7 @@ typedef struct {
     char name[NAME_MAX + 1];
     int kicked;
     int pal;       /* PAL_NONE and so on: are we friends? */
-    int ping, mic; /* ms to the host, or the host's average; -1 unknown */
+    int ping, mic; /* ms to the server and back; -1 unknown */
 } Friend;
 
 static struct {
@@ -394,6 +394,7 @@ static struct {
     int host;            /* the seat of whoever hosts; it can change */
     int open;            /* in, or on the way to, the freeroam */
     int details;         /* the panel behind the ping is open */
+    int latency;         /* ms to the host, or from a host to the others; -1 unknown, -2 alone */
     int log[HISTORY], log_next, log_wait; /* the ping, twice a second */
     int back_row, wait;  /* wait: ms before a removed player may come back */
     Friend f[CROWD];
@@ -1574,6 +1575,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.4.0", {
+        "PING IS BETWEEN YOU AND THE SERVER",
+        "LATENCY IS BETWEEN YOU AND THE HOST" } },
     { "VERSION 3.3.1", { "A REAL PING WHEN YOU ARE ALONE TOO" } },
     { "VERSION 3.3.0", {
         "CLICK YOUR PING FOR FPS, PING AND",
@@ -2029,9 +2033,11 @@ static void draw_details(void) {
         rect(x + 2 + i, f2 + tall - n, 1, n, ping_color(p));
     }
 
-    text(x + 3, f2 + tall + 4, "LATENCY", 1, EDGE); /* one way: half of there and back */
-    if (ms >= 0) snprintf(buf, sizeof buf, "%d MS", ((ms > 999 ? 999 : ms) + 1) / 2);
-    text(x + w - 3 - text_width(buf), f2 + tall + 4, buf, 1, ms < 0 ? DIM : ping_color(ms));
+    text(x + 3, f2 + tall + 4, "LATENCY", 1, EDGE); /* how late friends are seen */
+    const int late = net.latency;
+    if (late < 0) strcpy(buf, late == -2 ? "ALONE" : "...");
+    else snprintf(buf, sizeof buf, "%d MS", late > 999 ? 999 : late);
+    text(x + w - 3 - text_width(buf), f2 + tall + 4, buf, 1, late < 0 ? DIM : ping_color(late));
     text_center(x + w / 2, f2 + tall + 15, web_touch ? "TAP TO CLOSE" : "CLICK TO CLOSE", 1, DIM);
     zone(x, y, w, h, &net.details, 0, 0, 0, 0);
 }
@@ -2948,6 +2954,8 @@ void net_info(int i, int ping, int mic) {
     net.f[i].ping = between(ping, 0, 99999) ? ping : -1;
     net.f[i].mic = mic != 0;
 }
+
+void net_latency(int ms) { net.latency = between(ms, -2, 99999) ? ms : -1; }
 
 /* The name has been chosen, or Back pressed. */
 void net_name_done(int ok) {

@@ -1,5 +1,12 @@
 # StickWalk version history
 
+## 3.4.0 - 2027-01-02 (browser only)
+
+- Ping is now measured the same way for everyone: from you to the server of the
+  game's website and back, in the lobby and while playing
+- Latency, in the panel behind the ping, is the delay between you and the host, which
+  is how late you see the others. For the host it is the average to everyone else
+
 ## 3.3.1 - 2027-01-02 (browser only)
 
 - With nobody else in the game, the ping is the real delay to the game's website, in
