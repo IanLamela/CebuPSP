@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>StickWalk Colon Street</title>
-<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard and mouse, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather, save the walk, or walk with up to three friends in a private game joined with a 3 digit code. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
+<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard and mouse, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather, save the walk, or walk with up to three friends in a private game joined with a 3 digit code, with names and voice chat. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Pixelify+Sans:wght@700&display=swap">
 <style>
@@ -16,7 +16,14 @@ body{margin:0;color-scheme:light;background:var(--pave);color:var(--ink);font:50
 .sign{background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px}
 h1{font:700 clamp(28px,6vw,42px)/1.05 "Pixelify Sans",monospace;margin:0}
 .awning{height:26px;background:repeating-linear-gradient(90deg,var(--orange) 0 24px,#fff 24px 48px);-webkit-mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat;mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat}
-.screen{margin:6px 10px 0;background:#14161f;padding:6px}
+.screen{position:relative;margin:6px 10px 0;background:#14161f;padding:6px}
+#names{position:absolute;inset:0;display:grid;place-items:center;padding:8px;background:#14161f99}#names[hidden]{display:none}
+#names>div{width:min(100%,360px);background:#14162a;color:#e8ecff;border:2px solid #e8ecff;padding:12px 16px;display:grid;gap:8px}
+#names label{font-weight:700;font-size:18px}
+#name{font:700 22px/1 Figtree,system-ui,sans-serif;text-transform:uppercase;width:100%;min-height:44px;padding:0 10px;border:2px solid var(--ochre);border-radius:6px;background:#fff;color:var(--ink)}
+#name:focus-visible{outline:3px solid var(--ochre);outline-offset:1px}
+#namesay{margin:0;padding:0;background:none;font-size:14px;line-height:1.35;min-height:2.7em}#namesay.bad{color:#ffb3a0;font-weight:700}
+#names .two{display:flex;gap:8px}#names .two button{flex:1}#names .go{background:var(--ochre)}
 canvas{display:block;cursor:default;width:100%;aspect-ratio:240/136;image-rendering:pixelated;touch-action:none}
 .screen:fullscreen{margin:0;padding:0;display:grid;place-items:center;background:#000}
 .screen:fullscreen canvas{width:min(100vw,calc(100vh*240/136))}
@@ -48,7 +55,7 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
 .touch .bar{width:100%;flex-wrap:nowrap}.touch .bar button{flex:1;padding:0 4px;font-size:14px}
 .touch .pad,.touch p{width:100%}
 .touch .pad{margin-top:auto;margin-bottom:0}
-.touch .play p{display:none}
+.touch .play #note,.touch .naming .pad{display:none!important}
 .pad .walk{grid-column:1/4}.pad .run{grid-column:1/4;grid-row:1}.pad .jump{grid-column:4/7;grid-row:1/3}
 .pad.game button{min-height:min(15dvh,110px);font-size:20px}
 .pad.game .jump{background:var(--orange)}.pad.game .held{background:var(--ochre)}
@@ -63,9 +70,11 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
 .touch .bar,.touch .play .game,.touch .menu .menus{display:contents}
 .touch .pave button{position:absolute;pointer-events:auto;width:calc(var(--side) - 12px);margin:0;padding:0 2px;min-width:0;min-height:0}
 .touch .bar button{height:var(--b);font-size:13px}
+button[hidden]{display:none!important}.touch .pave #micsay:not([hidden]){display:block;position:absolute;left:var(--side);right:var(--side);bottom:0;margin:0;text-align:center;font-size:14px}
+.touch #b-mic{left:6px;top:calc(var(--b) + 12px)}.touch .menu #b-mic{top:6px}
 #b-pause{left:6px;top:6px}#b-mods{left:6px;top:calc(var(--b) + 12px)}
 #b-auto{right:6px;top:6px}#b-music{right:6px;top:calc(var(--b) + 12px)}
-.touch #b-pause:disabled{display:none}.touch .inmods #b-mods{top:6px}
+.touch #b-pause:disabled{display:none}.touch .menu:has(#b-pause:not(:disabled)) #b-mic{display:none}.touch .inmods #b-mods{top:6px}
 .touch .menu #b-auto,.touch .menu:not(.inmods) #b-mods{display:none}
 .touch .run{left:6px;bottom:calc(31dvh + 12px);height:27dvh}.touch .walk{left:6px;bottom:6px;height:31dvh}
 .touch .jump{right:6px;bottom:6px;height:58dvh}
@@ -88,7 +97,14 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
   <main class="shop">
     <div class="sign"><h1>StickWalk</h1><button id="full" type="button" hidden>Full screen</button></div>
     <div class="awning"></div>
-    <div class="screen" id="screen"><canvas id="view" width="240" height="136" role="img" aria-label="The StickWalk game screen"></canvas></div>
+    <div class="screen" id="screen"><canvas id="view" width="240" height="136" role="img" aria-label="The StickWalk game screen"></canvas>
+      <form id="names" hidden novalidate><div>
+        <label for="name">Your name</label>
+        <input id="name" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="namesay">
+        <p id="namesay" role="status"></p>
+        <span class="two"><button type="submit" class="go">Continue</button><button type="button" id="nameback">Back</button></span>
+      </div></form>
+    </div>
   </main>
 </div>
 <div class="kerb"></div>
@@ -97,9 +113,12 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
   <div class="bar">
     <button type="button" id="b-pause" data-p="pause">Pause</button>
     <button type="button" id="b-mods" data-p="mod">Mod menu</button>
+    <button type="button" id="b-mic" hidden>Turn on microphone</button>
     <button type="button" id="b-auto" data-p="auto">Auto-walk: off</button>
     <button type="button" id="b-music" data-p="triangle">Music: on</button>
   </div>
+  <p id="micsay" role="status" hidden></p>
+  <div id="voices"></div>
   <div class="nums" id="nums"></div>
   <div class="pad game"><button type="button" class="run" data-k="right run">Run</button><button type="button" class="walk" data-k="right">Walk</button><button type="button" class="jump" data-k="space">Jump</button></div>
   <div class="pad menus"><button type="button" data-k="left" aria-label="Left">◀</button><button type="button" data-k="up" aria-label="Up">▲</button><button type="button" data-k="down" aria-label="Down">▼</button><button type="button" data-k="right" aria-label="Right">▶</button><button type="button" data-k="enter">OK</button><button type="button" data-k="esc">Back</button></div>
@@ -146,10 +165,10 @@ StickWalk().then(game => {
 
   addEventListener('keydown', e => {
     const k = KEYS[e.code];
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.id === 'name') return;
     const digit = /^(Digit|Numpad)(\d)$/.exec(e.code);
     if (digit || e.code === 'Backspace') {
-      if (!game._net_screen_join()) return;
+      if (game._net_screen() !== 1) return;
       e.preventDefault();
       if (!e.repeat) { game._net_type(digit ? +digit[2] : -1); wake(); }
       return;
@@ -186,7 +205,7 @@ StickWalk().then(game => {
     addEventListener(n, e => { touch('p' + e.pointerId, null); fingers.delete('p' + e.pointerId); wake(); });
 
   /* The bar under the game. Focus goes back to the game so its keys keep working. */
-  for (const b of document.querySelectorAll('.bar button'))
+  for (const b of document.querySelectorAll('.bar button[data-p]'))
     b.addEventListener('click', () => { down(b.dataset.p, 'bar'); up(b.dataset.p, 'bar'); b.blur(); });
 
   /* Menus can be clicked. The game knows what it has drawn where. */
@@ -297,18 +316,58 @@ StickWalk().then(game => {
     if (document.hidden) { if (sound) sound.suspend().catch(() => {}); } else if (sound) wake();
   });
 
+  /* ---- names ------------------------------------------------------------- */
+  const clean = v => String(v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  const NAME = 'stickwalk-name', RULES = 'Up to 12 letters and numbers.';
+  let myName = '';
+  try { myName = clean(localStorage.getItem(NAME) || ''); } catch (e) { /* not remembered */ }
+  const say = (text, bad) => { $('namesay').textContent = text; $('namesay').className = bad ? 'bad' : ''; };
+  const nameBox = page => {
+    const open = page > 1, was = !$('names').hidden;
+    if (open === was) return;
+    $('names').hidden = !open;
+    if (!open) return $('name').blur();
+    release();
+    $('name').value = myName;
+    if (page === 3) say(`${myName} is already taken in that game. Choose another name to join.`, true);
+    else say(RULES);
+    $('name').focus();
+    $('name').select();
+  };
+  $('name').addEventListener('input', () => {
+    const raw = $('name').value, v = clean(raw);
+    if (v !== raw.toUpperCase()) { $('name').value = v; say('Only letters and numbers, and no more than 12.', true); } else say(RULES);
+  });
+  $('names').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = clean($('name').value);
+    if (!v) return say('Type a name first.', true);
+    if (game._net_screen() === 3 && v === myName) return say(`${v} is taken. Choose a different name.`, true);
+    myName = v;
+    try { localStorage.setItem(NAME, v); } catch (err) { /* only for this visit */ }
+    game._net_name_done(1);
+  });
+  $('nameback').addEventListener('click', () => game._net_name_done(0));
+  $('name').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); game._net_name_done(0); } });
+  const tellName = (slot, name) => {
+    const at = game._net_name_buffer(), v = clean(name);
+    for (let i = 0; i <= 12; i++) game.HEAPU8[at + i] = i < v.length ? v.charCodeAt(i) : 0;
+    game._net_named(slot);
+  };
+
   /* ---- playing with friends ------------------------------------------------
    * PeerJS's free service only introduces the browsers to each other; after that
    * they talk directly. Friends send the host where they are, and the host sends
    * everyone the whole picture, 15 times a second. */
   const PEER_OPTIONS = {};
-  const ROOM = 'stickwalk-colon-st-v1-', HOST = 1, JOIN = 2, LEAVE = 3;
-  const NO_GAME = 1, FULL = 2, NO_SERVICE = 3, HOST_LEFT = 4, LOST = 5, NOT_HERE = 6;
+  const ROOM = 'stickwalk-colon-st-v2-', HOST = 1, JOIN = 2, LEAVE = 3;
+  const NO_GAME = 1, FULL = 2, NO_SERVICE = 3, HOST_LEFT = 4, LOST = 5, NOT_HERE = 6, TAKEN = 7;
   const QUIET = 45000; /* a friend not heard from for this long has gone */
   const LINK = 'https://ianlamela.github.io/CebuPSP/stickwalk/web/';
   let room = null;
 
   const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
+  const ms = v => typeof v === 'number' && v >= 0 && v < 1e5 ? Math.round(v) : -1;
   /* In a hidden tab the game stands still, so say so. */
   const mine = () => [0, 1, 2, 3, 4, 5, 6].map(i => document.hidden && (i === 2 || i === 6) ? 0 : game._net_mine(i));
   const show = (slot, p) => Array.isArray(p)
@@ -319,10 +378,11 @@ StickWalk().then(game => {
     const r = room;
     room = null;
     $('invite').hidden = true;
+    voice.stop();
     if (!r) return;
     clearInterval(r.timer);
     clearTimeout(r.limit);
-    for (const c of r.hosting ? r.seats : [r.host]) try { if (c && c.open) c.send({ t: 'bye' }); } catch (e) { /* gone */ }
+    for (const c of r.hosting ? r.seats.map(f => f && f.c) : [r.host]) try { if (c && c.open) c.send({ t: 'bye' }); } catch (e) { /* gone */ }
     setTimeout(() => r.peer && r.peer.destroy(), 300); /* let the goodbye out */
   };
   const fail = why => { close(); game._net_failed(why); game._net_request(); };
@@ -334,10 +394,30 @@ StickWalk().then(game => {
     if (ask === HOST) host(0); else join(String(game._net_code()).padStart(3, '0'));
   };
 
+  /* The list of who is here: name, browser, ping and microphone, by seat. */
+  const useList = (r, list) => {
+    r.list = list;
+    list.forEach((f, i) => {
+      if (!f) return;
+      tellName(i, f.name);
+      game._net_info(i, ms(f.ping), +!!f.mic);
+    });
+  };
+
+  /* Losing the matching service does not end a game, but new friends and new
+   * voices need it. */
+  const stayFindable = (r, peer) => {
+    peer.on('disconnected', () => setTimeout(() => { if (room === r && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000));
+    peer.on('call', call => voice.answer(r, call));
+  };
+
   const host = tries => {
     const code = 100 + Math.floor(Math.random() * 900);
-    const r = room = { hosting: true, seats: [null, null, null, null], news: [], heard: [] };
+    const r = room = { hosting: true, seats: [null, null, null, null], list: [], me: 0, round: 0 };
     const peer = r.peer = new Peer(ROOM + code, PEER_OPTIONS);
+    const list = () => r.seats.map((f, i) => i === 0 ? { name: myName, id: peer.id, ping: 0, mic: voice.state === 'on' }
+      : f && { name: f.name, id: f.c.peer, ping: f.ping, mic: f.mic });
+    const empty = i => { r.seats[i] = null; r.round = 0; if (room === r) show(i, null); };
     r.limit = setTimeout(() => room === r && fail(NO_SERVICE), 15000);
     peer.on('open', () => {
       if (room !== r || r.timer) return;
@@ -354,35 +434,52 @@ StickWalk().then(game => {
       r.timer = setInterval(() => {
         const now = Date.now(), all = [mine(), null, null, null];
         for (let i = 1; i < 4; i++) {
-          if (r.seats[i] && now - r.heard[i] > QUIET) { r.seats[i].close(); empty(i); }
-          if (r.seats[i]) all[i] = r.news[i] || null;
+          const f = r.seats[i];
+          if (f && now - f.heard > QUIET) { f.c.close(); empty(i); } else if (f) all[i] = f.news;
         }
-        const m = { t: 'all', p: all, w: document.hidden ? null : [0, 1, 2, 3, 4].map(i => game._net_world(i)), on: game._net_playing() };
-        for (const c of r.seats) if (c && c.open) c.send(m);
+        const m = { t: 'all', p: all, w: document.hidden ? null : [game._net_world(0), game._net_world(1)], on: game._net_playing() };
+        if (r.round++ % 8 === 0) { m.list = list(); useList(r, m.list); voice.tend(r); }
+        for (const f of r.seats) if (f && f.c.open) f.c.send(m);
       }, 66);
     });
-    const empty = i => { r.seats[i] = null; r.news[i] = null; if (room === r) show(i, null); };
     peer.on('connection', c => {
-      c.on('open', () => {
-        const i = room === r ? r.seats.indexOf(null, 1) : -1;
-        if (i < 0) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; }
-        r.seats[i] = c;
-        r.heard[i] = Date.now();
-        c.send({ t: 'hi', me: i });
-        c.on('data', m => {
-          if (room !== r || r.seats[i] !== c || !m) return;
-          r.heard[i] = Date.now();
-          if (m.t === 'me' && Array.isArray(m.p)) { r.news[i] = m.p.slice(0, 7).map(num); show(i, r.news[i]); }
-          if (m.t === 'bye') empty(i);
-        });
-        const gone = () => r.seats[i] === c && empty(i);
-        c.on('close', gone);
-        c.on('error', gone);
+      let seat = 0;
+      const turnAway = t => { c.send({ t }); setTimeout(() => c.close(), 500); };
+      const gone = () => seat && r.seats[seat] && r.seats[seat].c === c && empty(seat);
+      const idle = setTimeout(() => seat || c.close(), 10000);
+      c.on('data', m => {
+        if (room !== r || !r.timer || !m) return;
+        if (!seat) {
+          if (m.t !== 'hello') return;
+          clearTimeout(idle);
+          const name = clean(m.name || ''), now = Date.now();
+          if (!name) return turnAway('taken');
+          /* Someone who dropped out and came straight back may have their seat. */
+          r.seats.forEach((f, i) => { if (f && f.name === name && now - f.heard > 5000) { f.c.close(); empty(i); } });
+          if (name === myName || r.seats.some(f => f && f.name === name)) return turnAway('taken');
+          const i = r.seats.indexOf(null, 1);
+          if (i < 0) return turnAway('full');
+          seat = i;
+          r.seats[i] = { c, name, heard: now, news: null, ping: -1, mic: false };
+          r.round = 0;
+          c.send({ t: 'hi', me: i });
+          return;
+        }
+        const f = r.seats[seat];
+        if (!f || f.c !== c) return;
+        f.heard = Date.now();
+        if (m.t === 'me' && Array.isArray(m.p)) {
+          f.news = m.p.slice(0, 7).map(num);
+          f.ping = ms(m.ping);
+          f.mic = !!m.mic;
+          show(seat, f.news);
+        } else if (m.t === 'ping') c.send({ t: 'pong', n: num(m.n) });
+        else if (m.t === 'bye') gone();
       });
+      c.on('close', gone);
+      c.on('error', gone);
     });
-    peer.on('disconnected', () => { /* friends in the game stay; this lets new ones in */
-      if (room === r && r.timer) setTimeout(() => { if (room === r && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 3000);
-    });
+    stayFindable(r, peer);
     peer.on('error', e => {
       if (room !== r) return;
       if (e.type === 'unavailable-id' && !r.timer) { /* someone has that code: pick another */
@@ -395,43 +492,151 @@ StickWalk().then(game => {
   };
 
   const join = code => {
-    const r = room = { hosting: false }, peer = r.peer = new Peer(PEER_OPTIONS);
+    const r = room = { hosting: false, list: [], ping: -1, round: 0 }, peer = r.peer = new Peer(PEER_OPTIONS);
     r.limit = setTimeout(() => room === r && fail(r.found ? LOST : NO_SERVICE), 20000);
     peer.on('open', () => {
       if (room !== r || r.host) return;
       r.found = true;
       const c = r.host = peer.connect(ROOM + code, { reliable: true, serialization: 'json' });
+      c.on('open', () => c.send({ t: 'hello', name: myName }));
       c.on('data', m => {
         if (room !== r || !m) return;
         r.heard = Date.now();
         if (m.t === 'full') fail(FULL);
+        else if (m.t === 'taken') fail(TAKEN);
         else if (m.t === 'bye') fail(HOST_LEFT);
         else if (m.t === 'hi' && !r.timer && m.me >= 1 && m.me <= 3) {
           clearTimeout(r.limit);
           r.me = m.me;
           game._net_ready(+code, r.me);
+          tellName(r.me, myName);
           r.timer = setInterval(() => {
             if (Date.now() - r.heard > QUIET) return fail(LOST);
-            if (c.open) c.send({ t: 'me', p: mine() });
+            if (!c.open) return;
+            c.send({ t: 'me', p: mine(), ping: r.ping, mic: voice.state === 'on' });
+            if (r.round++ % 15 === 0) c.send({ t: 'ping', n: performance.now() });
           }, 66);
+        } else if (m.t === 'pong') {
+          const took = performance.now() - num(m.n);
+          r.ping = r.ping < 0 ? took : r.ping * .6 + took * .4; /* steady, not jumpy */
         } else if (m.t === 'all' && r.timer && Array.isArray(m.p)) {
           for (let i = 0; i < 4; i++) if (i !== r.me) show(i, m.p[i]);
+          if (Array.isArray(m.list)) { useList(r, m.list.slice(0, 4)); voice.tend(r); }
           if (m.on && !game._net_playing()) game._net_go(m.p[0] ? num(m.p[0][1]) : 0);
-          if (Array.isArray(m.w)) game._net_set_world(...[0, 1, 2, 3, 4].map(i => num(m.w[i])));
+          if (Array.isArray(m.w)) game._net_set_world(num(m.w[0]), num(m.w[1]));
         }
       });
       const gone = () => room === r && fail(LOST);
       c.on('close', gone);
       c.on('error', gone);
     });
+    stayFindable(r, peer);
     peer.on('error', e => {
       if (room !== r || r.timer) return; /* once connected, the service is not needed */
       fail(e.type === 'peer-unavailable' ? NO_GAME : NO_SERVICE);
     });
   };
+
+  /* ---- voice chat: whoever turns on a microphone calls everyone else ------- */
+  const voice = {
+    state: 'off', mic: null, out: new Map(), in: new Map(), /* calls, by the other browser */
+
+    async start() {
+      const r = room;
+      if (!r || !r.timer || this.state !== 'off') return;
+      this.state = 'asking';
+      this.say('');
+      let mic = null;
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      } catch (e) {
+        if (room !== r) return;
+        this.state = 'off';
+        return this.say(e && e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this page in your browser, then try again.'
+          : 'No microphone could be used on this device.');
+      }
+      if (room !== r) return mic.getTracks().forEach(t => t.stop()); /* left while it asked */
+      this.mic = mic;
+      this.state = 'on';
+      r.round = 0;
+      mic.getAudioTracks()[0].onended = () => { if (this.mic === mic) this.quiet('The microphone stopped.'); };
+      this.say('Everyone in this game can hear you until you leave it.');
+      this.tend(r);
+    },
+
+    /* Called about twice a second: call anyone who does not hear us yet. */
+    tend(r) {
+      const here = new Set(r.list.filter((f, i) => f && i !== r.me).map(f => f.id));
+      for (const calls of [this.out, this.in])
+        for (const [id, c] of calls) if (!here.has(id)) this.drop(calls, id, c);
+      if (this.state !== 'on' || r.peer.disconnected || r.peer.destroyed) return;
+      const now = Date.now();
+      for (const id of here) {
+        const old = this.out.get(id), pc = old && old.call.peerConnection, st = pc ? pc.connectionState : 'closed';
+        if (old && (st === 'connected' || (now - old.at < 12000 && st !== 'failed'))) { if (st === 'connected') old.at = now; continue; }
+        if (old) this.drop(this.out, id, old);
+        const call = r.peer.call(id, this.mic);
+        if (call) this.out.set(id, { call, at: now });
+      }
+    },
+
+    /* Only friends in this game may be heard. A new one may not be listed yet. */
+    answer(r, call, tries = 0) {
+      if (room !== r) return call.close();
+      if (!r.list.some(f => f && f.id === call.peer)) {
+        if (tries < 8) setTimeout(() => this.answer(r, call, tries + 1), 250);
+        else call.close();
+        return;
+      }
+      const old = this.in.get(call.peer);
+      if (old) this.drop(this.in, call.peer, old);
+      const sound = document.createElement('audio');
+      sound.autoplay = true;
+      sound.playsInline = true;
+      $('voices').append(sound);
+      const c = { call, sound };
+      this.in.set(call.peer, c);
+      call.on('stream', stream => {
+        if (sound.srcObject === stream) return;
+        sound.srcObject = stream;
+        sound.play().catch(() => {}); /* tried again at the next key or tap */
+      });
+      call.on('close', () => this.in.get(call.peer) === c && this.drop(this.in, call.peer, c));
+      call.answer();
+    },
+
+    drop(calls, id, c) {
+      calls.delete(id);
+      if (c.sound) { c.sound.srcObject = null; c.sound.remove(); }
+      c.call.close();
+    },
+
+    quiet(why) {
+      if (this.mic) this.mic.getTracks().forEach(t => t.stop());
+      this.mic = null;
+      this.state = 'off';
+      for (const [id, c] of [...this.out]) this.drop(this.out, id, c);
+      this.say(why);
+    },
+
+    stop() {
+      this.quiet('');
+      for (const [id, c] of [...this.in]) this.drop(this.in, id, c);
+    },
+
+    say(text) {
+      clearTimeout(this.hush);
+      $('micsay').textContent = text;
+      $('micsay').hidden = !text;
+      this.hush = setTimeout(() => { $('micsay').hidden = true; }, 8000);
+    }
+  };
+  $('b-mic').addEventListener('click', () => { voice.start(); $('b-mic').blur(); });
+  for (const n of ['pointerup', 'keydown'])
+    addEventListener(n, () => { for (const c of voice.in.values()) if (c.sound.paused && c.sound.srcObject) c.sound.play().catch(() => {}); });
   addEventListener('pagehide', () => { if (room) fail(LOST); });
   document.addEventListener('visibilitychange', () => { /* back from sending the code */
-    const p = room && room.hosting && room.timer && room.peer;
+    const p = room && room.timer && room.peer;
     if (!document.hidden && p && p.disconnected && !p.destroyed) p.reconnect();
   });
 
@@ -457,15 +662,20 @@ StickWalk().then(game => {
     } catch (e) { /* not allowed: no harm done */ }
   };
   const bar = () => { /* keep the page's buttons true to the game */
-    const s = game._web_state(), at = game._web_context(), join = game._net_screen_join();
-    const small = document.body.classList.contains('touch'), key = [s, at, join, small].join();
+    const s = game._web_state(), at = game._web_context(), page = game._net_screen(), join = page === 1;
+    const small = document.body.classList.contains('touch'), key = [s, at, page, small, voice.state].join();
     if (shown === key) return;
     shown = key;
     const playing = s & 1;
-    $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '') + (s & 4 ? ' inmods' : '');
+    $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '') + (s & 4 ? ' inmods' : '') + (page > 1 ? ' naming' : '');
+    nameBox(page);
     $('b-pause').textContent = s & 2 ? 'Resume' : 'Pause';
     $('b-pause').disabled = !playing || !!(s & 4);
     $('b-mods').textContent = small ? s & 4 ? 'Close' : 'Mods' : s & 4 ? 'Close mod menu' : 'Mod menu';
+    $('b-mods').hidden = !!(s & 64);
+    $('b-mic').hidden = !(s & 64);
+    $('b-mic').disabled = voice.state !== 'off';
+    $('b-mic').textContent = { off: small ? 'Mic: off' : 'Turn on microphone', asking: small ? 'Mic...' : 'Asking...', on: small ? 'Mic: on' : 'Microphone on' }[voice.state];
     $('b-mods').disabled = !playing || !!(s & 2) || !(s & 32);
     $('b-auto').textContent = (small ? 'Auto: ' : 'Auto-walk: ') + (playing && s & 8 ? 'on' : 'off');
     $('b-auto').disabled = at !== IN_GAME;

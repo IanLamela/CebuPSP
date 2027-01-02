@@ -59,7 +59,7 @@ static struct {
 } mod;
 
 enum { PLAYING, MAIN_MENU, OPTIONS, CONTROLS, ABOUT, CHARACTERS,
-       FRIENDS, JOIN, LOBBY, NOTICE /* browser only */ };
+       NAMES, FRIENDS, JOIN, LOBBY, NOTICE /* browser only */ };
 
 static struct {
     int screen, row;
@@ -367,18 +367,22 @@ static void update_palette(void) {
 
 #ifdef WEB
 /* Everyone runs their own walker and sends where it is. The host passes that on
- * and decides the time, weather and traffic. page.html does the talking. */
+ * and decides the time of day and the traffic. Nobody has mods. page.html does the talking. */
 #define PLAYERS 4
+#define NAME_MAX 12
 enum { NET_OFF, NET_CONNECTING, NET_LOBBY, NET_PLAYING };
 
 typedef struct {
     int used, who, facing;
     float speed, phase, height, rise, moving; /* moving: real pixels per frame */
     double pos;                               /* pixels */
+    char name[NAME_MAX + 1];
+    int ping, mic;                            /* ms to the host, -1 unknown */
 } Friend;
 
 static struct {
-    int state, hosting, me, code, request, cheats;
+    int state, hosting, me, code, request;
+    int taken;           /* asked for another name, to try the same game again */
     int digit[3], at;    /* the code being typed */
     int notice, back;    /* a message to show, and where to go after it */
     double last_pos;
@@ -388,6 +392,7 @@ static struct {
 static const char *const notices[] = { "", "NO GAME FOUND WITH THAT CODE", "THAT GAME IS FULL",
     "COULD NOT REACH THE GAME SERVICE", "THE HOST LEFT THE GAME", "CONNECTION LOST",
     "FRIENDS ONLY WORK ON THE PUBLIC WEB PAGE" };
+#define NAME_TAKEN 7 /* not a notice: the name page says it */
 #define NNOTICES ((int)(sizeof notices / sizeof *notices))
 
 static int net_on(void) { return net.state == NET_PLAYING; }
@@ -1373,9 +1378,6 @@ static void mod_reset(void) {
 static int wrap(int v, int n) { return (v + n) % n; }
 
 static void mod_change(int step) {
-#ifdef WEB
-    if (net_on() && !net.hosting && between(mod.row, M_CYCLE, M_WEATHER)) return;
-#endif
     switch (mod.row) {
     case M_SPEED: mod.speed = wrap(mod.speed - 1 + step, 5) + 1; break;
     case M_JUMP: mod.jump = wrap(mod.jump - 1 + step, 5) + 1; break;
@@ -1411,10 +1413,7 @@ static void menu_update(const Input *in) {
 
     if (in->cross) {
         if (mod.row == M_CLOSE) mod.open = 0;
-        else if (mod.row == M_RESET) { /* a guest's world follows the host again */
-            mod_reset();
-            audio.blips++;
-        }
+        else if (mod.row == M_RESET) { mod_reset(); audio.blips++; }
         else mod_change(1);
     }
     if (in->circle || in->start) mod.open = 0;
@@ -1542,11 +1541,7 @@ static void draw_menu(void) {
         }
 #endif
     }
-    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? K_SELECT
-#ifdef WEB
-                : net_on() && !net.hosting && between(mod.row, M_CYCLE, M_WEATHER) ? "THE HOST CHOOSES THIS"
-#endif
-                : K_CHANGE, 1, DIM);
+    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? K_SELECT : K_CHANGE, 1, DIM);
 }
 
 /* ---- main menu -------------------------------------------------------- */
@@ -1555,6 +1550,10 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.6.0", {
+        "PLAYER NAMES AND VOICE CHAT",
+        "PING AND SIGNAL BARS IN THE LOBBY",
+        "NO MODS IN MULTIPLAYER" } },
     { "VERSION 2.5.0", {
         "PHONE CONTROLS FOR TWO THUMBS",
         "BIGGER GAME WITH THE PHONE SIDEWAYS",
@@ -1730,7 +1729,7 @@ static void net_ui(const Input *in) {
     switch (ui.screen) {
     case FRIENDS:
         navigate(in, &ui.row, 3);
-        if (in->circle || (in->cross && ui.row == 2)) go_to(MAIN_MENU, R_FRIENDS);
+        if (in->circle || (in->cross && ui.row == 2)) go_to(NAMES, 0);
         else if (in->cross && ui.row == 0) {
             net.state = NET_CONNECTING;
             net.hosting = 1;
@@ -1783,15 +1782,18 @@ static void net_update(void) {
     }
 }
 
+/* Each name has a height of its own, so they stay readable side by side. */
+static int tag_y(int i) { return lane(i) - 41 - (PLAYERS - 1 - i) * 5; }
+
 static void draw_friends(int cam) {
     int left = 0, right = 0;
     for (int i = 0; i < PLAYERS; i++) {
         const Friend *f = &net.f[i];
-        char tag[24];
+        char tag[32];
         if (i == net.me) {
             const Pose p = { g.speed, g.phase, g.height, g.rise, 1, (g.frame / 40) & 1, 0 };
             draw_walker(ui.who, VIEW_W / 2, lane(i), &p);
-            outlined(VIEW_W / 2, lane(i) - 41 - (int)g.height, "YOU", 1, slot_color(i));
+            outlined(VIEW_W / 2, tag_y(i) - (int)g.height, "YOU", 1, slot_color(i));
             continue;
         }
         if (!f->used) continue;
@@ -1799,16 +1801,37 @@ static void draw_friends(int cam) {
         if (away > -14 && away < VIEW_W + 14) {
             const Pose p = { f->speed, f->phase, f->height, f->rise, f->facing, (g.frame / 40) & 1, 0 };
             draw_walker(f->who, (int)floor(away), lane(i), &p);
-            snprintf(tag, sizeof tag, "P%d", i + 1);
-            outlined((int)floor(away), lane(i) - 41 - (int)f->height, tag, 1, slot_color(i));
+            outlined((int)floor(away), tag_y(i) - (int)f->height, f->name, 1, slot_color(i));
         } else { /* off the screen: say which way and how far */
             int m = (int)(fabs(away - VIEW_W / 2) / PX_PER_M);
-            snprintf(tag, sizeof tag, away < 0 ? "< P%d %dM" : "P%d %dM >", i + 1, m);
+            snprintf(tag, sizeof tag, away < 0 ? "< %s %dM" : "%s %dM >", f->name, m);
             int half = text_width(tag) / 2 + 5;
             int y = 72 + 10 * (away < 0 ? left++ : right++);
             outlined(away < 0 ? half : VIEW_W - half, y, tag, 1, slot_color(i));
         }
     }
+}
+
+/* Signal bars and milliseconds: green is good, red is slow. */
+static void draw_ping(int x, int y, int ms) {
+    int bars = ms < 0 ? 0 : ms <= 80 ? 4 : ms <= 150 ? 3 : ms <= 300 ? 2 : 1;
+    const uint16_t c = bars == 4 ? pack(90, 220, 110) : bars == 3 ? pack(255, 214, 90)
+                     : bars == 2 ? pack(255, 150, 60) : pack(255, 80, 80);
+    for (int i = 0; i < 4; i++)
+        rect(x + i * 3, y + 6 - i * 2, 2, 2 + i * 2, i < bars ? c : pack(84, 90, 124));
+    char buf[16];
+    if (ms < 0) strcpy(buf, "...");
+    else snprintf(buf, sizeof buf, "%d MS", ms > 999 ? 999 : ms);
+    text(x + 14, y + 2, buf, 1, ms < 0 ? DIM : c);
+}
+
+static void draw_mic(int x, int y) {
+    const uint16_t c = pack(90, 220, 110);
+    rect(x + 2, y, 3, 5, c);
+    px(x, y + 3, c); px(x + 6, y + 3, c);
+    px(x, y + 4, c); px(x + 6, y + 4, c);
+    rect(x + 1, y + 5, 5, 1, c);
+    rect(x + 3, y + 6, 1, 2, c);
 }
 
 static void draw_net_ui(int x, int y, int w, int h, int mid) {
@@ -1845,28 +1868,34 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             footer(mid, y + h - 9, "", NULL, "ESC: CANCEL");
             return;
         }
-        text(x, y + 20, "CODE", 1, EDGE);
+        x -= 8;
+        text(x, y + 19, "CODE", 1, EDGE);
         snprintf(buf, sizeof buf, "%03d", net.code);
-        text(x + 21, y + 16, buf, 3, GOLD);
+        text(x + 20, y + 14, buf, 3, GOLD);
         const char *tell = net.hosting ? "SEND THIS CODE TO YOUR FRIENDS" : "WAITING FOR THE HOST TO START";
-        text(x + w - text_width(tell), y + 20, tell, 1, EDGE);
+        text(x + w + 16 - text_width(tell), y + 19, tell, 1, EDGE);
         for (int i = 0; i < PLAYERS; i++) {
-            int cx = x + 21 + i * 50, me = i == net.me, who = me ? ui.who : net.f[i].who;
-            rect(cx - 22, y + 35, 45, 62, me ? slot_color(i) : DIM);
-            rect(cx - 21, y + 36, 43, 60, pack(38, 42, 74));
-            snprintf(buf, sizeof buf, me ? "YOU" : "P%d", i + 1);
-            text_center(cx, y + 39, buf, 1, slot_color(i));
-            if (!me && !net.f[i].used) {
-                text_center(cx, y + 64, "EMPTY", 1, DIM);
+            const Friend *f = &net.f[i];
+            int cx = x + (i & 1) * 105, cy = y + 31 + (i >> 1) * 36, me = i == net.me;
+            int who = me ? ui.who : f->who;
+            rect(cx, cy, 103, 35, me ? slot_color(i) : DIM);
+            rect(cx + 1, cy + 1, 101, 33, pack(38, 42, 74));
+            if (!me && !f->used) {
+                text_center(cx + 51, cy + 15, "EMPTY", 1, DIM);
                 continue;
             }
             Pose p = { WALK_SPEED, (g.anim % 48) / 48.0f, 0, 0, 1, 0, 1 };
-            draw_walker(who, cx, y + 83, &p);
-            text_center(cx, y + 89, cast[who].name, 1, EDGE);
+            draw_walker(who, cx + 13, cy + 32, &p);
+            text(cx + 28, cy + 4, f->name, 1, slot_color(i));
+            text(cx + 28, cy + 13, cast[who].name, 1, EDGE);
+            if (f->mic) draw_mic(cx + 92, cy + 11);
+            if (i == 0) text(cx + 28, cy + 24, "HOST", 1, DIM);
+            else draw_ping(cx + 28, cy + 22, f->ping);
+            if (me) { /* change your own character */
+                arrow(cx + 72, cy + 20, -1);
+                arrow(cx + 87, cy + 20, 1);
+            }
         }
-        int cx = x + 21 + net.me * 50; /* change your own character */
-        arrow(cx - 22, y + 55, -1);
-        arrow(cx + 10, y + 55, 1);
         footer(mid, y + h - 9, "", net.hosting ? "ENTER: START" : NULL,
                net.hosting ? "ESC: CLOSE" : "ESC: LEAVE");
     } else if (ui.screen == NOTICE) {
@@ -1895,7 +1924,7 @@ static void ui_update(const Input *in) {
             go_to(PLAYING, 0);
             break;
 #ifdef WEB
-        case R_FRIENDS: go_to(FRIENDS, 0); break;
+        case R_FRIENDS: net.taken = 0; go_to(NAMES, 0); break;
 #endif
         case R_CHARACTER: go_to(CHARACTERS, 0); break;
         case R_OPTIONS: go_to(OPTIONS, 0); break;
@@ -2253,9 +2282,7 @@ void game_update(const Input *in) {
 
     int combo = in->l_up && !mod.combo;
     mod.combo = in->l_up;
-#ifdef WEB
-    if (net_on() && !net.cheats) combo = 0; /* the host decides */
-#endif
+    if (net_on()) combo = 0; /* no mods with friends */
     if (combo && !g.paused && ui.cheats) {
         mod.open = !mod.open;
         ui.held = -1; /* Up is still down: do not move the cursor */
@@ -2265,11 +2292,8 @@ void game_update(const Input *in) {
     }
     if (mod.open) {
         menu_update(in);
-        if (!net_on()) {
-            update_weather(); /* so choices can be seen straight away */
-            return;
-        }
-        in = &nothing; /* friends do not wait: the street goes on */
+        update_weather(); /* so choices can be seen straight away */
+        return;
     }
 
 #ifdef WEB
@@ -2300,7 +2324,7 @@ void game_update(const Input *in) {
         go_to(MAIN_MENU, first_row());
     }
     audio.paused = g.paused && !net_on();
-    const int still = net_on() && (g.paused || mod.open);
+    const int still = net_on() && g.paused; /* friends do not wait */
     if (still) in = &nothing;
     if ((g.paused && !net_on()) || (!playing) != (ui.screen != PLAYING)) return;
     if (in->circle) g.autowalk = !g.autowalk;
@@ -2499,7 +2523,7 @@ void game_draw(uint16_t *canvas) {
     } else if (g.frame < 5 * 60) { /* a reminder as the walk begins */
 #ifdef WEB
         if (web_touch) return; /* the buttons are labelled */
-        outlined(man_x, 124, ui.cheats ? "D: WALK   SPACE: JUMP   SHIFT: RUN   Q: MODS   ESC: MENU"
+        outlined(man_x, 124, ui.cheats && !net_on() ? "D: WALK   SPACE: JUMP   SHIFT: RUN   Q: MODS   ESC: MENU"
                  : "D: WALK   SPACE: JUMP   SHIFT: RUN   ESC: MENU", 1, EDGE);
 #else
         outlined(man_x, 124, ui.cheats ? "X: JUMP   R: RUN   L+UP: MOD MENU   START: PAUSE"
@@ -2517,7 +2541,7 @@ int web_context(void) {
 
 int web_state(void) { /* for the buttons under the game */
     return (ui.screen == PLAYING) | g.paused << 1 | mod.open << 2 | (g.autowalk != 0) << 3
-         | (audio.music != 0) << 4 | (ui.cheats && !(net_on() && !net.cheats)) << 5;
+         | (audio.music != 0) << 4 | (ui.cheats && !net_on()) << 5 | (net.state >= NET_LOBBY) << 6;
 }
 
 void web_set_touch(int on) { web_touch = on; }
@@ -2568,7 +2592,36 @@ int net_request(void) {
 }
 
 int net_code(void) { return net.code; }
-int net_screen_join(void) { return ui.screen == JOIN; }
+int net_screen(void) { return ui.screen == JOIN ? 1 : ui.screen == NAMES ? 2 + net.taken : 0; }
+
+/* Names: page.html writes up to 12 characters here, then calls net_named. */
+static char name_in[NAME_MAX + 1];
+char *net_name_buffer(void) { return name_in; }
+
+void net_named(int i) {
+    if (!between(i, 0, PLAYERS - 1)) return;
+    int n = 0;
+    for (const char *c = name_in; n < NAME_MAX && *c; c++)
+        if ((*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) net.f[i].name[n++] = *c;
+    net.f[i].name[n] = 0;
+}
+
+void net_info(int i, int ping, int mic) {
+    if (!between(i, 0, PLAYERS - 1)) return;
+    net.f[i].ping = between(ping, 0, 99999) ? ping : -1;
+    net.f[i].mic = mic != 0;
+}
+
+/* The name has been chosen, or Back pressed. */
+void net_name_done(int ok) {
+    if (ui.screen != NAMES) return;
+    if (net.taken) {
+        net.taken = 0;
+        if (ok) net_join(); /* the same code, with the new name */
+        else go_to(FRIENDS, 1);
+    } else if (ok) go_to(FRIENDS, 0);
+    else go_to(MAIN_MENU, R_FRIENDS);
+}
 
 void net_type(int d) { /* a number key on the code screen; -1 rubs out */
     if (ui.screen != JOIN) return;
@@ -2588,12 +2641,17 @@ void net_ready(int code, int slot) {
     memset(net.f, 0, sizeof net.f);
     net.code = code;
     net.me = slot;
-    net.cheats = 1;
+    for (int i = 0; i < PLAYERS; i++) net.f[i].ping = -1;
     net.state = NET_LOBBY;
 }
 
 void net_failed(int notice) {
     if (!net.state) return;
+    if (notice == NAME_TAKEN) {
+        net_leave(NAMES, 0);
+        net.taken = 1;
+        return;
+    }
     net_leave(NOTICE, 0);
     net.back = net.hosting || notice > 3 ? FRIENDS : JOIN;
     net.notice = between(notice, 1, NNOTICES - 1) ? notice : 5;
@@ -2616,7 +2674,8 @@ static Friend sent;
 double net_mine(int field) {
     switch (field) {
     case 0:
-        sent = (Friend){ 1, ui.who, 1, g.speed, g.phase, g.height, g.rise, net.f[net.me].moving, g.pos / 256.0 };
+        sent = (Friend){ .used = 1, .who = ui.who, .speed = g.speed, .phase = g.phase, .height = g.height,
+                         .rise = g.rise, .moving = net.f[net.me].moving, .pos = g.pos / 256.0 };
         return sent.who;
     case 1: return sent.pos;
     case 2: return sent.speed;
@@ -2645,25 +2704,16 @@ void net_friend(int i, int used, int who, double pos, double speed, double phase
     f->used = 1;
     f->who = between(who, 0, NCHARS - 1) ? who : STICKMAN;
     f->facing = 1;
-    f->speed = limited(speed, 0, 10);
+    f->speed = limited(speed, 0, RUN_SPEED);
     f->phase = limited(phase, 0, .999f);
-    f->height = limited(height, 0, 400);
-    f->rise = limited(rise, -20, 20);
-    f->moving = limited(moving, 0, 40);
+    f->height = limited(height, 0, 18);
+    f->rise = limited(rise, -4, 4);
+    f->moving = limited(moving, 0, 3);
 }
 
-double net_world(int field) {
-    switch (field) {
-    case 0: return g.anim;
-    case 1: return g.time;
-    case 2: return mod.weather;
-    case 3: return mod.freeze;
-    case 4: return ui.cheats;
-    }
-    return 0;
-}
+double net_world(int field) { return field ? g.time : g.anim; }
 
-void net_set_world(double anim, double time, int weather, int freeze, int cheats) {
+void net_set_world(double anim, double time) {
     if (!net_on() || net.hosting) return;
     if (anim >= 0 && anim < 4e9) {
         double off = anim - g.anim;
@@ -2672,12 +2722,5 @@ void net_set_world(double anim, double time, int weather, int freeze, int cheats
     }
     time = limited(time, 0, .9999f);
     if (fabs(time - g.time) > .002) g.time = (float)time;
-    if (between(weather, 0, NWEATHER - 1)) mod.weather = weather;
-    mod.freeze = freeze != 0;
-    net.cheats = cheats != 0;
-    if (!net.cheats) {
-        mod.open = 0;
-        mod.speed = mod.jump = 1;
-    }
 }
 #endif

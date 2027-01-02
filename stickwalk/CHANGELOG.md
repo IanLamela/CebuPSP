@@ -1,5 +1,14 @@
 # StickWalk version history
 
+## 2.6.0 - 2027-01-02 (browser only)
+
+- Player names in multiplayer: up to 12 letters and numbers, remembered by the
+  browser. Two players in a game cannot have the same name
+- Voice chat: turn on the microphone and everyone in the game hears you, until
+  you leave the game
+- The lobby shows each player's ping in milliseconds, with coloured signal bars
+- The mod menu is off in multiplayer, for everyone
+
 ## 2.5.0 - 2027-01-02 (browser only)
 
 - Phone controls for two thumbs: Walk and Run on the left, Jump on the right. Run

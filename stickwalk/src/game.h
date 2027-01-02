@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "2.5.0"
+#define GAME_VERSION "2.6.0"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
@@ -57,7 +57,11 @@ int web_click(int x, int y, int reach);
 enum { WEB_NOTHING, WEB_HOST, WEB_JOIN, WEB_LEAVE };
 int net_request(void);
 int net_code(void);
-int net_screen_join(void);
+int net_screen(void); /* 1 typing a code, 2 a name, 3 a name after one was taken */
+char *net_name_buffer(void);
+void net_named(int i);
+void net_info(int i, int ping, int mic);
+void net_name_done(int ok);
 void net_type(int digit);
 void net_ready(int code, int slot);
 void net_failed(int notice);
@@ -67,6 +71,6 @@ double net_mine(int field);
 void net_friend(int i, int used, int who, double pos, double speed, double phase,
                 double height, double rise, double moving);
 double net_world(int field);
-void net_set_world(double anim, double time, int weather, int freeze, int cheats);
+void net_set_world(double anim, double time);
 #endif
 #endif
