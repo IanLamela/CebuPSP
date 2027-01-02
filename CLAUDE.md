@@ -10,9 +10,12 @@ they say otherwise, make changes for the browser version only (`stickwalk/web/`)
 
 - Rebuild `web/index.html` with `web/build.sh`. Do not rebuild `EBOOT.PBP` or the
   `-PSP.zip`, and do not ask for PSP tests.
-- The owner wants few version numbers, so users are not confused: collect changes
-  in one unreleased version and keep its number until they say to put it live.
-  2.7.0 went live on 2027-01-02, so the next change starts a new number.
+- Put the minor changes the owner asks for live without asking first (their
+  standing approval, 2027-01-02): once every test passes, merge into `main`, push,
+  and check that the public page serves the new build. Ask before going live only
+  for a huge change, for removing something, or if a test fails.
+- Keep version numbers small: changes asked for together share one number, and a
+  small fix only raises the last digit.
 - Whenever an update is done, send the owner the direct link:
   https://ianlamela.github.io/CebuPSP/stickwalk/web/ and say whether the update is
   live there yet.
@@ -36,7 +39,8 @@ they say otherwise, make changes for the browser version only (`stickwalk/web/`)
 
 ## Workflow
 
-- Work on a branch. Merge into `main` only after the owner says so, ideally
+- Work on a branch. Merge into `main` only after the owner says so (minor browser
+  changes are approved already, see above), ideally
   once they have tried the build on their PSP (custom firmware ARK-5).
 - Claude Code sessions may not be able to create GitHub releases. If so, give
   the owner a prefilled "new release" link and the steps to publish.

@@ -1,6 +1,6 @@
 # StickWalk version history
 
-## 2.8.0 - not live yet (browser only)
+## 2.8.0 - 2027-01-02 (browser only)
 
 - When a friend leaves, everyone sees who it was, in the lobby and while playing.
   If the host leaves, the message that ends the game says their name
