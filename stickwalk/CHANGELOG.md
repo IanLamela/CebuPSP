@@ -1,5 +1,11 @@
 # StickWalk version history
 
+## 3.2.0 - 2027-01-02 (browser only)
+
+- Your ping is in the top right corner while playing, with coloured signal bars, in
+  private games and in the freeroam. It is the delay to the host, or the average to
+  the others if you are the host
+
 ## 3.1.2 - 2027-01-02 (browser only)
 
 - Character is gone from the main menu, because Multiplayer already asks for one

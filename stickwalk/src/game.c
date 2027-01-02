@@ -368,6 +368,7 @@ static void update_palette(void) {
 #ifdef WEB
 /* Everyone runs their own walker and sends where it is. The host passes that on
  * and decides the time of day and the traffic. Nobody has mods. page.html does the talking. */
+#define HUD_DOWN 14 /* the ping has the top right corner */
 #define PLAYERS 4 /* in a private game */
 #define CROWD 50  /* in the open freeroam, whose host can change */
 #define NAME_MAX 12
@@ -419,6 +420,7 @@ static uint16_t slot_color(int i) {
 static int lane(int i) { return GROUND + 9 + (i & 3) * 4; } /* so nobody hides the others */
 #else
 static int net_on(void) { return 0; }
+#define HUD_DOWN 0
 #endif
 
 /* ---- text (pixel font, 5 rows high) ------------------------------------ */
@@ -1570,6 +1572,7 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.2.0", { "YOUR PING IN THE TOP RIGHT CORNER" } },
     { "VERSION 3.1.2", {
         "SIMPLER MAIN MENU: CHOOSE YOUR",
         "CHARACTER IN MULTIPLAYER" } },
@@ -1876,7 +1879,7 @@ static void news_update(void) {
 }
 
 static void draw_news(void) {
-    int y = mod.show_fps == FPS_GRAPH ? 76 : 5; /* clear of the graph */
+    int y = mod.show_fps == FPS_GRAPH ? 76 + HUD_DOWN : 5; /* clear of the graph */
     for (int i = 0; i < NEWS && net.news[i].left; i++, y += 12) {
         int w = text_width(net.news[i].text) + 10, x = (VIEW_W - w) / 2;
         rect(x, y, w, 11, slot_color(net.news[i].slot));
@@ -1967,6 +1970,19 @@ static void draw_ping(int x, int y, int ms) {
     if (ms < 0) strcpy(buf, "...");
     else snprintf(buf, sizeof buf, "%d MS", ms > 999 ? 999 : ms);
     text(x + 14, y + 2, buf, 1, ms < 0 ? DIM : c);
+}
+
+/* Our own, in the corner of the screen. Alone, nothing has to travel: 0. */
+static void draw_my_ping(void) {
+    int ms = 0;
+    for (int i = 0; i < CROWD; i++)
+        if (i != net.me && net.f[i].used) ms = net.f[net.me].ping;
+    char buf[16];
+    if (ms < 0) strcpy(buf, "...");
+    else snprintf(buf, sizeof buf, "%d MS", ms > 999 ? 999 : ms);
+    const int w = 14 + text_width(buf) + 6, x = VIEW_W - 4 - w;
+    rect(x, 3, w, 13, BACK);
+    draw_ping(x + 3, 5, ms);
 }
 
 static void draw_mic(int x, int y) {
@@ -2632,7 +2648,7 @@ static void draw_graph(void) {
     const uint16_t dim = pack(150, 158, 190), idle = pack(52, 58, 92);
     const uint16_t good = pack(90, 220, 110), warn = pack(255, 214, 90);
     const uint16_t bad = pack(255, 80, 80), guide = pack(120, 128, 165);
-    const int x = 152, y = 4, w = HISTORY + 4, top = y + 11, tall = 32;
+    const int x = 152, y = 4 + HUD_DOWN, w = HISTORY + 4, top = y + 11, tall = 32;
     const int base = top + tall;
     char buf[24];
 
@@ -2716,15 +2732,16 @@ void game_draw(uint16_t *canvas) {
 
 #ifdef WEB
     if (net_on()) draw_news();
+    if (net_on()) draw_my_ping();
     if (net_on() && !net.open) button(5, 20, text_width(mic_label()) + 12, mic_label(), PRESS_MIC);
 #endif
     if (mod.show_fps == FPS_GRAPH) {
         draw_graph();
     } else if (mod.show_fps == FPS_NUMBER) {
         snprintf(buf, sizeof buf, "%d FPS", perf.fps);
-        text_right(6, buf);
+        text_right(6 + HUD_DOWN, buf);
         snprintf(buf, sizeof buf, "LOAD %d%%", perf.load);
-        text_right(13, buf);
+        text_right(13 + HUD_DOWN, buf);
     }
     if (mod.open) {
         draw_menu();
@@ -2932,6 +2949,7 @@ void net_enter(int slot, double at) {
     if (!fresh && !net_on()) return;
     if (fresh || slot != net.me) memset(net.f, 0, sizeof net.f);
     net.me = slot;
+    net.f[slot].ping = -1;
     if (!fresh) return;
     memset(net.news, 0, sizeof net.news);
     net_start();

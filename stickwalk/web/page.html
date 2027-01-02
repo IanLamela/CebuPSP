@@ -1000,6 +1000,8 @@ StickWalk().then(game => {
       before.forEach((f, i) => { if (f && i !== r.me && !r.list[i]) game._net_friend(i, 0, 0, 0, 0, 0, 0, 0, 0); });
       r.hubSeat = num(m.hub);
       r.heard = Date.now();
+      r.ping = -1;
+      let beats = 0;
       for (const q of r.queue.splice(0)) { text(q, { t: 'elsewhere' }); setTimeout(() => q.close(), 500); }
       const lost = clean => { if (live() && r.link === c) move(clean); };
       c.on('data', d => {
@@ -1014,7 +1016,11 @@ StickWalk().then(game => {
         }
         const n = parse(d);
         if (!n) return;
-        if (n.t === 'add') meet(n.f);
+        if (n.t === 'pong') {
+          const took = performance.now() - num(n.n);
+          r.ping = r.ping < 0 ? took : r.ping * .6 + took * .4;
+          game._net_info(r.me, ms(r.ping), 0);
+        } else if (n.t === 'add') meet(n.f);
         else if (n.t === 'gone') gone(num(n.i));
         else if (n.t === 'bye') lost(true);
         else if (n.t === 'move') { r.link = null; c.close(); clearInterval(r.timer); look(); }
@@ -1027,6 +1033,7 @@ StickWalk().then(game => {
         const b = new ArrayBuffer(REC);
         pack(new DataView(b), 0, r.me);
         if (c.open) c.send(b);
+        if (beats++ % 6 === 0) text(c, { t: 'ping', n: performance.now(), was: Math.round(r.ping) });
       }, RATE_MS);
       return true;
     };
@@ -1107,6 +1114,10 @@ StickWalk().then(game => {
         if (f.rec) people.push({ rec: f.rec, pos: f.pos, i });
       });
       r.people = people.length;
+      if (full) {
+        const known = r.seats.filter(f => f && f.ping >= 0).map(f => f.ping);
+        game._net_info(r.me, known.length ? Math.round(known.reduce((a, b) => a + b) / known.length) : -1, 0);
+      }
       for (const f of r.seats) {
         if (!f || !f.c || !f.c.open || (f.c.dataChannel && f.c.dataChannel.bufferedAmount > 65536)) continue;
         const near = people.filter(p => p.rec !== f.rec && (full || Math.abs(p.pos - f.pos) < NEAR));
@@ -1142,6 +1153,10 @@ StickWalk().then(game => {
         const m = parse(d);
         if (!m) return;
         if (m.t === 'peek') return text(c, { t: 'am', hub: peer.id });
+        if (m.t === 'ping') {
+          if (f && f.c === c) f.ping = ms(m.was);
+          return text(c, { t: 'pong', n: num(m.n) });
+        }
         if (m.t === 'bye') return out();
         if (m.t !== 'hello' || seat >= 0) return;
         clearTimeout(idle);
