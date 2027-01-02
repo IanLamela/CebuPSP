@@ -1570,6 +1570,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.1.2", {
+        "SIMPLER MAIN MENU: CHOOSE YOUR",
+        "CHARACTER IN MULTIPLAYER" } },
     { "VERSION 3.1.1", { "NO MORE FOOTSTEP SOUNDS" } },
     { "VERSION 3.1.0", { "NEW CALM LO-FI MUSIC" } },
     { "VERSION 3.0.0", {
@@ -1728,9 +1731,11 @@ static void option_change(int step) {
 /* Main menu rows. Continue is only there once a walk has been saved. */
 enum { R_CONTINUE, R_NEW,
 #ifdef WEB
-       R_FRIENDS,
+       R_FRIENDS, /* which asks for a character itself */
+#else
+       R_CHARACTER,
 #endif
-       R_CHARACTER, R_OPTIONS, R_ABOUT, NMAIN };
+       R_OPTIONS, R_ABOUT, NMAIN };
 
 #ifdef WEB
 static int first_row(void) { return R_FRIENDS; } /* every walk is a game with friends, or can be */
@@ -2145,8 +2150,9 @@ static void ui_update(const Input *in) {
             break;
 #ifdef WEB
         case R_FRIENDS: net.taken = 0; go_to(NAMES, 0); break;
-#endif
+#else
         case R_CHARACTER: go_to(CHARACTERS, 0); break;
+#endif
         case R_OPTIONS: go_to(OPTIONS, O_FIRST); break;
         case R_ABOUT: go_to(ABOUT, 0); break;
         }
@@ -2157,7 +2163,9 @@ static void ui_update(const Input *in) {
             ui.who = wrap(ui.who + step, NCHARS);
             audio.blips++;
         }
+#ifndef WEB
         if (in->circle || in->cross) go_to(MAIN_MENU, R_CHARACTER);
+#endif
         break;
     case OPTIONS:
         ui.row -= O_FIRST;
@@ -2192,8 +2200,10 @@ static void draw_ui(void) {
             "CONTINUE", "NEW WALK",
 #ifdef WEB
             "MULTIPLAYER",
+#else
+            "CHARACTER",
 #endif
-            "CHARACTER", "OPTIONS", "ABOUT" };
+            "OPTIONS", "ABOUT" };
         const int first = first_row(), rows = NMAIN - first;
         const int gap = rows < 5 ? 12 : 11, top = rows < 5 ? 40 : rows < 6 ? 36 : 29;
         title(mid, rows < 5 ? 14 : rows < 6 ? 11 : 5, "STICKWALK", 4);

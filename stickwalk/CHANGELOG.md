@@ -1,5 +1,9 @@
 # StickWalk version history
 
+## 3.1.2 - 2027-01-02 (browser only)
+
+- Character is gone from the main menu, because Multiplayer already asks for one
+
 ## 3.1.1 - 2027-01-02 (browser only)
 
 - No more footstep sounds

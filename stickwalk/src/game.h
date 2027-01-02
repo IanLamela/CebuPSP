@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "3.1.1"
+#define GAME_VERSION "3.1.2"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
