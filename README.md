@@ -59,6 +59,7 @@ the start, and comes round again every 400 m.
 ### Save and continue
 
 Press START, then Square, to save your walk. Continue it from the main menu.
+It is also listed in the PSP's own Saved Data Utility.
 
 | Saving | Continue |
 | --- | --- |

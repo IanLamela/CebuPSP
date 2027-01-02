@@ -50,6 +50,10 @@ replaces it. Your character, options and music choice save by themselves.
 The saves are `SAVE1.DAT` and `SAVE2.DAT`, next to `EBOOT.PBP` in
 `PSP/GAME/StickWalk`. To update the game, replace only `EBOOT.PBP` and they stay.
 
+A copy of the saved walk is in `PSP/SAVEDATA/STICKWALK0000`, so it is listed in
+Game > Saved Data Utility. The game uses it if its own two files are gone.
+Deleting only that copy does not remove Continue from the main menu.
+
 ## Mod menu
 
 Press L and Up together. The stickman stands still while the menu is open.

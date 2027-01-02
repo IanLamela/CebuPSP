@@ -76,14 +76,14 @@ typedef struct {
     int32_t has_walk, speed, jump, freeze, weather, facing, autowalk;
     float time;
     int64_t pos;
-    uint32_t spare, sum;
+    uint32_t listed, sum;   /* listed: given to the Saved Data Utility too */
 } Save;
 
 #define SAVE_MAGIC 0x31575453u /* "STW1" */
-enum { MSG_NONE, MSG_SAVED, MSG_FAILED };
+enum { MSG_NONE, MSG_SAVING, MSG_SAVED, MSG_UNLISTED, MSG_FAILED, NMESSAGES };
 
 static Save saved, next_save; /* as on the memory stick, and being written */
-static struct { int walk, message, skip_frame; } saving;
+static struct { int walk, list, message, skip_frame; } saving;
 
 static Weather wx;
 
@@ -1429,6 +1429,9 @@ static void draw_menu(void) {
 enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
+    { "VERSION 2.2.0", {
+        "SAVED WALK IN THE SAVED DATA UTILITY",
+        "WITH ITS DISTANCE AND CHARACTER" } },
     { "VERSION 2.1.2", { "COLON STREET ON THE PSP MENU PICTURE" } },
     { "VERSION 2.1.1", { "WALKING IS FORWARD ONLY" } },
     { "VERSION 2.1.0", {
@@ -1692,12 +1695,15 @@ void game_init(void) {
 
 /* ---- saving ----------------------------------------------------------- */
 
-void game_load(const void *data, int size) {
+int game_save_size(void) { return sizeof(Save); }
+
+int game_load(const void *data, int size) {
     Save s;
-    if (size != (int)sizeof s) return;
+    if (size != (int)sizeof s) return 0;
     memcpy(&s, data, sizeof s);
     /* Counts are compared by difference, so they may wrap round. */
-    if (!save_ok(&s) || (saved.magic && (int32_t)(s.count - saved.count) <= 0)) return;
+    if (!save_ok(&s)) return 0;
+    if (saved.magic && (int32_t)(s.count - saved.count) <= 0) return 1;
     saved = s;
     ui.who = s.set.who;
     ui.cheats = s.set.cheats;
@@ -1705,6 +1711,7 @@ void game_load(const void *data, int size) {
     mod.show_fps = s.set.show_fps;
     audio.music = s.set.music;
     ui.row = first_row();
+    return 1;
 }
 
 int game_save(const void **data, int *file, int quitting) {
@@ -1713,7 +1720,10 @@ int game_save(const void **data, int *file, int quitting) {
     /* Writing takes a moment, so settings wait for a quiet one. */
     int quiet = quitting || g.paused || ui.screen == MAIN_MENU;
     int changed = memcmp(&next_save.set, &saved.set, sizeof saved.set) != 0;
-    if (!saving.walk && !(quiet && changed)) return 0;
+    /* A walk saved before version 2.2.0 is listed once, without being asked. */
+    saving.list = saving.walk || (saved.has_walk && !saved.listed && quiet && !quitting);
+    if (!saving.list && !(quiet && changed)) return 0;
+    if (saving.list) next_save.listed = 1;
     if (saving.walk) {
         next_save.has_walk = 1;
         next_save.pos = g.pos;
@@ -1733,10 +1743,25 @@ int game_save(const void **data, int *file, int quitting) {
     return sizeof next_save;
 }
 
-void game_save_done(int ok) {
-    if (saving.walk) saving.message = ok ? MSG_SAVED : MSG_FAILED;
+int game_save_listing(char title[64], char detail[128]) {
+    if (!saving.list) return 0;
+    snprintf(title, 64, "Colon Street, %d m", (int)((next_save.pos >> 8) / PX_PER_M));
+    const char *name = cast[next_save.set.who].name;
+    char who[16];
+    int i = 0;
+    for (; name[i] && i < 15; i++) who[i] = i ? name[i] + ('a' - 'A') : name[i];
+    who[i] = 0;
+    snprintf(detail, 128, "Character: %s\nChoose Continue in the main menu to carry on.", who);
+    return 1;
+}
+
+void game_save_done(int ok, int listed) {
+    if (saving.walk) saving.message = !ok ? MSG_FAILED : listed ? MSG_SAVED : MSG_UNLISTED;
     if (ok) saved = next_save;
-    else saved.set = next_save.set; /* do not try again every frame */
+    else { /* do not try again every frame */
+        saved.set = next_save.set;
+        saved.listed = 1;
+    }
     saving.walk = 0;
     saving.skip_frame = 1;
 }
@@ -1821,6 +1846,7 @@ void game_update(const Input *in) {
     }
     if (g.paused && in->square) {
         saving.walk = 1; /* main.c writes it straight after this step */
+        saving.message = MSG_SAVING;
         audio.blips++;
     }
     if (g.paused && in->circle) {
@@ -1984,9 +2010,10 @@ void game_draw(uint16_t *canvas) {
     } else if (g.paused) {
         title(man_x, 36, "PAUSED", 3);
         outlined(man_x, 60, "START: RESUME   SQUARE: SAVE   O: MAIN MENU", 1, EDGE);
-        if (saving.message)
-            outlined(man_x, 72, saving.message == MSG_SAVED ? "WALK SAVED"
-                     : "COULD NOT SAVE: MEMORY STICK FULL OR LOCKED", 1, GOLD);
+        static const char *const messages[NMESSAGES] = { "", "SAVING...", "WALK SAVED",
+            "WALK SAVED, BUT NOT IN THE PSP SAVE LIST",
+            "COULD NOT SAVE: MEMORY STICK FULL OR LOCKED" };
+        if (saving.message) outlined(man_x, 72, messages[saving.message], 1, GOLD);
     } else if (g.frame < 5 * 60) { /* a reminder as the walk begins */
         outlined(man_x, 124, ui.cheats ? "X: JUMP   R: RUN   L+UP: MOD MENU   START: PAUSE"
                  : "X: JUMP   R: RUN   START: PAUSE", 1, EDGE);

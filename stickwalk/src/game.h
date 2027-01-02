@@ -3,7 +3,7 @@
 #define GAME_H
 #include <stdint.h>
 
-#define GAME_VERSION "2.1.2"
+#define GAME_VERSION "2.2.0"
 
 /* Exactly half the PSP's 480x272 screen; main.c scales it up 2x. */
 #define VIEW_W 240
@@ -31,8 +31,12 @@ void game_frame_time(unsigned shown, unsigned work);
  * game_save returns how many bytes need writing now, to save file 0 or 1, or 0;
  * after writing, call game_save_done. The files take turns, so losing power
  * halfway leaves the older one intact. */
-void game_load(const void *data, int size);
+int game_load(const void *data, int size); /* 1 if it was a good save */
+int game_save_size(void);
 int game_save(const void **data, int *file, int quitting);
-void game_save_done(int ok);
+/* If the save being written has to be listed in the PSP's Saved Data Utility as
+ * well, fills in its texts and returns 1. */
+int game_save_listing(char title[64], char detail[128]);
+void game_save_done(int ok, int listed);
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
 #endif

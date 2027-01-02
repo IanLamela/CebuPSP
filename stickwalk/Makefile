@@ -2,7 +2,7 @@ TARGET = stickwalk
 OBJS = src/main.o src/game.o src/audio.o
 
 CFLAGS = -O2 -G0 -Wall -Wextra -std=gnu11 $(DEFS)
-LIBS = -lpspgu -lpsppower -lpspaudio -lm
+LIBS = -lpspgu -lpsputility -lpsppower -lpspaudio -lm
 
 BUILD_PRX = 1
 PSP_FW_VERSION = 500
@@ -20,3 +20,5 @@ endif
 
 PSPSDK = $(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build.mak
+
+src/main.o: assets/ICON0.PNG assets/PIC1.PNG

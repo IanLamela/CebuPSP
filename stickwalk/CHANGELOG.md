@@ -1,5 +1,12 @@
 # StickWalk version history
 
+## 2.2.0 - 2027-01-02
+
+- Your saved walk shows up in the PSP's Saved Data Utility, with the Reborn
+  Gaming icon, the distance and the character. A walk saved with an older version
+  is added there by itself
+- If the game folder is deleted, the walk is brought back from that copy
+
 ## 2.1.2 - 2027-01-01
 
 - The background picture in the PSP menu now shows Colon Street
