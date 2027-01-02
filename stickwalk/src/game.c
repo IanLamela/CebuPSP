@@ -59,7 +59,7 @@ static struct {
 } mod;
 
 enum { PLAYING, MAIN_MENU, OPTIONS, CONTROLS, ABOUT, CHARACTERS,
-       NAMES, FRIENDS, JOIN, PICK, LOBBY, NOTICE /* browser only */ };
+       NAMES, PICK, FRIENDS, JOIN, LOBBY, NOTICE /* browser only */ };
 
 static struct {
     int screen, row;
@@ -373,7 +373,7 @@ static void update_palette(void) {
 enum { NET_OFF, NET_CONNECTING, NET_LOBBY, NET_PLAYING };
 
 typedef struct {
-    int used, picked, who, facing; /* picked: has chosen a character */
+    int used, who, facing;
     float speed, phase, height, rise, moving; /* moving: real pixels per frame */
     double pos;                               /* pixels */
     char name[NAME_MAX + 1];
@@ -396,13 +396,6 @@ static const char *const notices[] = { "", "NO GAME FOUND WITH THAT CODE", "THAT
 #define NNOTICES ((int)(sizeof notices / sizeof *notices))
 
 static int net_on(void) { return net.state == NET_PLAYING; }
-
-/* Nobody plays without choosing a character first. */
-static int all_picked(void) {
-    for (int i = 0; i < PLAYERS; i++)
-        if ((i == net.me || net.f[i].used) && !net.f[i].picked) return 0;
-    return 1;
-}
 
 static uint16_t slot_color(int i) {
     static const uint32_t rgb[PLAYERS] = { 0xFFD65A, 0x7BE08A, 0xFF9AB0, 0x8CC8FF };
@@ -1560,8 +1553,8 @@ static const struct { const char *name, *changes[7]; } versions[] = {
     { "VERSION 2.7.0", {
         "TURN THE MICROPHONE ON AND OFF, IN",
         "THE LOBBY AND WHILE PLAYING",
-        "EVERYONE CHOOSES A CHARACTER BEFORE",
-        "A GAME WITH FRIENDS STARTS" } },
+        "CHOOSE A CHARACTER BEFORE HOSTING",
+        "OR JOINING A GAME" } },
     { "VERSION 2.6.1", { "THE HOST HAS A PING IN THE LOBBY TOO" } },
     { "VERSION 2.6.0", {
         "PLAYER NAMES AND VOICE CHAT",
@@ -1742,7 +1735,7 @@ static void net_ui(const Input *in) {
     switch (ui.screen) {
     case FRIENDS:
         navigate(in, &ui.row, 3);
-        if (in->circle || (in->cross && ui.row == 2)) go_to(NAMES, 0);
+        if (in->circle || (in->cross && ui.row == 2)) go_to(PICK, 0);
         else if (in->cross && ui.row == 0) {
             net.state = NET_CONNECTING;
             net.hosting = 1;
@@ -1763,17 +1756,14 @@ static void net_ui(const Input *in) {
         else if (in->cross || in->start) net_join();
         break;
     }
-    case PICK:
+    case PICK: /* before hosting or joining, so that no lobby has to wait */
         step = navigate(in, &ui.row, 1);
         if (step) {
             ui.who = wrap(ui.who + step, NCHARS);
             audio.blips++;
         }
-        if (in->circle) net_leave(FRIENDS, !net.hosting);
-        else if (in->cross || in->start) {
-            net.f[net.me].picked = 1;
-            go_to(LOBBY, 0);
-        }
+        if (in->circle) go_to(NAMES, 0);
+        else if (in->cross || in->start) go_to(FRIENDS, 0);
         break;
     case LOBBY:
         step = navigate(in, &ui.row, 1);
@@ -1782,8 +1772,7 @@ static void net_ui(const Input *in) {
             audio.blips++;
         }
         if (in->circle) net_leave(FRIENDS, !net.hosting);
-        else if ((in->cross || in->start) && net.hosting && net.state == NET_LOBBY
-                 && all_picked()) net_start();
+        else if ((in->cross || in->start) && net.hosting && net.state == NET_LOBBY) net_start();
         break;
     case NOTICE:
         if (in->circle || in->cross || in->start) go_to(net.back, net.back == FRIENDS);
@@ -1822,7 +1811,7 @@ static void draw_friends(int cam) {
             outlined(VIEW_W / 2, tag_y(i) - (int)g.height, "YOU", 1, slot_color(i));
             continue;
         }
-        if (!f->used || !f->picked) continue;
+        if (!f->used) continue;
         double away = f->pos - cam;
         if (away > -14 && away < VIEW_W + 14) {
             const Pose p = { f->speed, f->phase, f->height, f->rise, f->facing, (g.frame / 40) & 1, 0 };
@@ -1902,8 +1891,7 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
         text(x, y + 19, "CODE", 1, EDGE);
         snprintf(buf, sizeof buf, "%03d", net.code);
         text(x + 20, y + 14, buf, 3, GOLD);
-        const char *tell = !all_picked() ? "SOMEONE IS STILL CHOOSING"
-                         : net.hosting ? "SEND THIS CODE TO YOUR FRIENDS" : "WAITING FOR THE HOST TO START";
+        const char *tell = net.hosting ? "SEND THIS CODE TO YOUR FRIENDS" : "WAITING FOR THE HOST TO START";
         text(x + w + 16 - text_width(tell), y + 19, tell, 1, EDGE);
         for (int i = 0; i < PLAYERS; i++) {
             const Friend *f = &net.f[i];
@@ -1916,10 +1904,9 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
                 continue;
             }
             Pose p = { WALK_SPEED, (g.anim % 48) / 48.0f, 0, 0, 1, 0, 1 };
-            if (f->picked) draw_walker(who, cx + 13, cy + 32, &p);
-            else text(cx + 9, cy + 11, "-", 3, DIM);
+            draw_walker(who, cx + 13, cy + 32, &p);
             text(cx + 28, cy + 4, f->name, 1, slot_color(i));
-            text(cx + 28, cy + 13, f->picked ? cast[who].name : "CHOOSING", 1, f->picked ? EDGE : DIM);
+            text(cx + 28, cy + 13, cast[who].name, 1, EDGE);
             if (f->mic) draw_mic(cx + 92, cy + 11);
             if (i == 0) text(cx + 68, cy + 13, "HOST", 1, GOLD);
             draw_ping(cx + 28, cy + 22, f->ping);
@@ -1928,7 +1915,7 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
                 arrow(cx + 87, cy + 20, 1);
             }
         }
-        const char *go = net.hosting && all_picked() ? label_for("ENTER: START") : NULL;
+        const char *go = net.hosting ? label_for("ENTER: START") : NULL;
         const char *quit = label_for(net.hosting ? "ESC: CLOSE" : "ESC: LEAVE"), *mic = mic_label();
         int a = go ? text_width(go) + 12 : 0, m = text_width(mic) + 12, q = text_width(quit) + 12;
         int bx = mid - (a + (a ? 6 : 0) + m + 6 + q) / 2;
@@ -2050,9 +2037,7 @@ static void draw_ui(void) {
 #endif
         }
         text_center(mid, y + 80, cast[ui.who].name, 2, GOLD);
-        if (ui.screen == PICK) text_center(mid, y + 95, "EVERY PLAYER NEEDS TO CHOOSE ONE", 1, EDGE);
-        footer(mid, y + h - 9, "LEFT-RIGHT: CHOOSE   X: SELECT", "ENTER: SELECT",
-               ui.screen == PICK ? "ESC: LEAVE" : "ESC: BACK");
+        footer(mid, y + h - 9, "LEFT-RIGHT: CHOOSE   X: SELECT", "ENTER: SELECT", "ESC: BACK");
     } else if (ui.screen == OPTIONS) {
         static const char *const names[NOPTIONS] = {
             "CHEATS", "FRAME RATE", "SHOW FPS", "CONTROLS GUIDE", "BACK" };
@@ -2661,7 +2646,7 @@ void net_name_done(int ok) {
         net.taken = 0;
         if (ok) net_join(); /* the same code, with the new name */
         else go_to(FRIENDS, 1);
-    } else if (ok) go_to(FRIENDS, 0);
+    } else if (ok) go_to(PICK, 0);
     else go_to(MAIN_MENU, R_FRIENDS);
 }
 
@@ -2685,8 +2670,6 @@ void net_ready(int code, int slot) {
     net.me = slot;
     for (int i = 0; i < PLAYERS; i++) net.f[i].ping = -1;
     net.state = NET_LOBBY;
-    ui.screen = PICK;
-    ui.row = 0;
 }
 
 void net_failed(int notice) {
@@ -2704,7 +2687,7 @@ void net_failed(int notice) {
 
 /* The host has started: join in, next to whoever is there already. */
 void net_go(double at) {
-    if (net.state != NET_LOBBY || net.hosting || !net.f[net.me].picked) return;
+    if (net.state != NET_LOBBY || net.hosting) return;
     net_start();
     if (!(at >= 0 && at < 1e9)) at = 0;
     g.pos = (int64_t)(at * 256) + net.me * 20 * 256;
@@ -2720,7 +2703,7 @@ double net_mine(int field) {
     case 0:
         sent = (Friend){ .used = 1, .who = ui.who, .speed = g.speed, .phase = g.phase, .height = g.height,
                          .rise = g.rise, .moving = net.f[net.me].moving, .pos = g.pos / 256.0 };
-        return net.f[net.me].picked ? sent.who : -1;
+        return sent.who;
     case 1: return sent.pos;
     case 2: return sent.speed;
     case 3: return sent.phase;
@@ -2746,7 +2729,6 @@ void net_friend(int i, int used, int who, double pos, double speed, double phase
     if (!f->used || fabs(off) > 90) f->pos = pos;
     else f->pos += off * .35; /* ease over small differences */
     f->used = 1;
-    f->picked = who != -1;
     f->who = between(who, 0, NCHARS - 1) ? who : STICKMAN;
     f->facing = 1;
     f->speed = limited(speed, 0, RUN_SPEED);
