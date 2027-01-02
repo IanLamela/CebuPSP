@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 3.3.1 - 2027-01-02 (browser only)
+
+- With nobody else in the game, the ping is the real delay to the game's website, in
+  place of 0
+
 ## 3.3.0 - 2027-01-02 (browser only)
 
 - Click or tap your ping while playing to open a panel with your FPS, ping and

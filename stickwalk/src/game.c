@@ -1574,6 +1574,7 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.3.1", { "A REAL PING WHEN YOU ARE ALONE TOO" } },
     { "VERSION 3.3.0", {
         "CLICK YOUR PING FOR FPS, PING AND",
         "LATENCY WITH GRAPHS" } },
@@ -1894,12 +1895,8 @@ static void draw_news(void) {
     }
 }
 
-/* Our own, or -1 while it is not known yet. Alone, nothing has to travel: 0. */
-static int my_ping(void) {
-    for (int i = 0; i < CROWD; i++)
-        if (i != net.me && net.f[i].used) return net.f[net.me].ping;
-    return 0;
-}
+/* Our own, or -1 while it is not known yet. */
+static int my_ping(void) { return net.f[net.me].ping; }
 
 /* Keeps friends moving smoothly between messages. */
 static void net_update(void) {

@@ -384,6 +384,27 @@ StickWalk().then(game => {
   const LINK = 'https://ianlamela.github.io/CebuPSP/stickwalk/web/';
   let room = null;
 
+  /* With nobody else here, the ping is the time to this website and back. */
+  const alone = {
+    ping: -1, room: null,
+    async tick() {
+      const r = room;
+      if (!r || !r.timer || document.hidden || !/^https?:/.test(location.protocol) || r.list.filter(Boolean).length > 1) return;
+      const ask = async () => {
+        const t = performance.now();
+        await fetch('version.txt?' + Math.random(), { cache: 'no-store' }).then(x => x.text());
+        return performance.now() - t;
+      };
+      try {
+        if (this.room !== r) await ask(); /* the first one also opens the line */
+        const took = await ask();
+        this.ping = this.room !== r ? took : this.ping * .6 + took * .4;
+        this.room = r;
+      } catch (e) { this.ping = -1; this.room = null; }
+    }
+  };
+  setInterval(() => alone.tick(), 4000);
+
   const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
   const ms = v => typeof v === 'number' && v >= 0 && v < 1e5 ? Math.round(v) : -1;
   /* In a hidden tab the game stands still, so say so. */
@@ -496,7 +517,7 @@ StickWalk().then(game => {
     /* The host's own ping is the average to the friends who are here. */
     const average = () => {
       const known = r.seats.filter(f => f && f.ping >= 0).map(f => f.ping);
-      return known.length ? known.reduce((a, b) => a + b) / known.length : -1;
+      return known.length ? known.reduce((a, b) => a + b) / known.length : r.seats.some(Boolean) ? -1 : alone.ping;
     };
     const list = () => r.seats.map((f, i) => i === r.me
       ? { name: myName, u: myId, id: r.peer.id, ping: average(), mic: voice.state === 'on', o: r.mine, m: +isPhone }
@@ -535,6 +556,7 @@ StickWalk().then(game => {
       for (const f of r.seats) if (f && f.c && f.c.open) f.c.send(m);
     }, 66);
     useList(r, list());
+    alone.tick();
     for (const c of r.queue.splice(0)) serve(r, c);
 
     while (room === r && !r.door) { /* the code may take a minute to come free */
@@ -1077,6 +1099,7 @@ StickWalk().then(game => {
       r.list.forEach((f, i) => { r.seats[i] = f && i !== r.me ? { c: null, heard: now, pos: null, rec: null } : null; });
       clearInterval(r.timer);
       r.timer = setInterval(beat, RATE_MS);
+      alone.tick();
       for (const c of r.queue.splice(0)) serve(c);
       const open = s => { r.street = s; s.on('connection', serve); s.on('disconnected', () => setTimeout(() => { if (live() && !s.destroyed && s.disconnected) s.reconnect(); }, 3000)); s.on('error', () => {}); };
       if (street) return open(street);
@@ -1116,7 +1139,7 @@ StickWalk().then(game => {
       r.people = people.length;
       if (full) {
         const known = r.seats.filter(f => f && f.ping >= 0).map(f => f.ping);
-        game._net_info(r.me, known.length ? Math.round(known.reduce((a, b) => a + b) / known.length) : -1, 0);
+        game._net_info(r.me, known.length ? Math.round(known.reduce((a, b) => a + b) / known.length) : people.length > 1 ? -1 : ms(alone.ping), 0);
       }
       for (const f of r.seats) {
         if (!f || !f.c || !f.c.open || (f.c.dataChannel && f.c.dataChannel.bufferedAmount > 65536)) continue;
