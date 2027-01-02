@@ -1570,6 +1570,7 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.1.1", { "NO MORE FOOTSTEP SOUNDS" } },
     { "VERSION 3.1.0", { "NEW CALM LO-FI MUSIC" } },
     { "VERSION 3.0.0", {
         "OPEN FREEROAM: MEET UP TO 50 PEOPLE",

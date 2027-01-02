@@ -31,16 +31,16 @@ static const uint8_t melody[BARS][8] = {
 typedef struct { uint32_t phase, inc; int env; } Voice; /* env 0..65536 */
 
 static uint32_t note_inc[128];
-static Voice thump, bird, jump, blip;
+static Voice bird, jump, blip;
 static int wind_lp, wind_lp2, rain_lp, boom_lp, boom_env;
 static uint32_t gust;
 static uint32_t rng = 0x1234567, cricket_phase, cricket_time, bird_wait;
 static unsigned steps_seen, jumps_seen, blips_seen, thunders_seen;
 #ifndef WEB
-static Voice lead, arp, bass;
-static int tick, eighth;
+static Voice lead, arp, bass, thump;
+static int tick, eighth, step_env, step_lp;
 #endif
-static int step_env, step_lp, master, music_gain, bird_notes;
+static int master, music_gain, bird_notes;
 
 #define MUSIC_LEVEL 22000 /* of 32767; footsteps and voices stay clear */
 
@@ -99,6 +99,7 @@ static int music_sample(int night) {
 }
 #endif
 
+#ifndef WEB
 static int step_sample(void) {
     unsigned s = audio.steps;
     if (s != steps_seen) {
@@ -115,6 +116,7 @@ static int step_sample(void) {
     int t = triangle(thump.phase) * decay(&thump, 11) >> 8;
     return (step_lp * (step_env >> 8) >> 8) + (t >> 1);
 }
+#endif
 
 static int cricket_sample(void) {
     /* Three quick chirps, then a rest. */
@@ -186,7 +188,11 @@ void audio_render(int16_t *out, int frames) {
         music_gain += (want_music > music_gain) - (want_music < music_gain);
         int l = 0, r = 0;
         if (master) {
+            #ifdef WEB
+            int mid = effect_sample(); /* no footsteps: the owner wants only the music */
+#else
             int mid = step_sample() + effect_sample();
+#endif
 #ifdef WEB
             float ml = 0, mr = 0;
             if (music_gain) lofi_sample(&ml, &mr);

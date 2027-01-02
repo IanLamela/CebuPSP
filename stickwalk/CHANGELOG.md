@@ -1,5 +1,9 @@
 # StickWalk version history
 
+## 3.1.1 - 2027-01-02 (browser only)
+
+- No more footstep sounds
+
 ## 3.1.0 - 2027-01-02 (browser only)
 
 - New music: a calm lo-fi piece written for the game, with electric piano, bass, soft
