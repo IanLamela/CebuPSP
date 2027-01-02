@@ -1,5 +1,11 @@
 # StickWalk version history
 
+## 2.7.0 - 2027-01-02 (browser only)
+
+- The microphone can be turned on and off, in the lobby and while playing: click
+  the button on the game screen, the one under it, or press V. Off lets go of the
+  microphone completely
+
 ## 2.6.1 - 2027-01-02 (browser only)
 
 - The host has a ping in the lobby too: the average to the friends who joined

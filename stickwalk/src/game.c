@@ -1435,7 +1435,7 @@ static void panel(int x, int y, int w, int h, const char *name) {
 
 #ifdef WEB
 /* Parts of the screen that can be clicked, noted down as they are drawn. */
-enum { PRESS_CROSS = 1, PRESS_CIRCLE = 2 };
+enum { PRESS_CROSS = 1, PRESS_CIRCLE = 2, PRESS_MIC = 16 };
 
 static struct { int x, y, w, h, *var, val, hover, press, dir; } zones[48];
 static int nzones;
@@ -1550,6 +1550,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.7.0", {
+        "TURN THE MICROPHONE ON AND OFF, IN",
+        "THE LOBBY AND WHILE PLAYING" } },
     { "VERSION 2.6.1", { "THE HOST HAS A PING IN THE LOBBY TOO" } },
     { "VERSION 2.6.0", {
         "PLAYER NAMES AND VOICE CHAT",
@@ -1835,6 +1838,10 @@ static void draw_mic(int x, int y) {
     rect(x + 3, y + 6, 1, 2, c);
 }
 
+static const char *mic_label(void) {
+    return label_for(net.f[net.me].mic ? "V: TURN MIC OFF" : "V: TURN MIC ON");
+}
+
 static void draw_net_ui(int x, int y, int w, int h, int mid) {
     char buf[40];
     if (ui.screen == FRIENDS) {
@@ -1897,8 +1904,13 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
                 arrow(cx + 87, cy + 20, 1);
             }
         }
-        footer(mid, y + h - 9, "", net.hosting ? "ENTER: START" : NULL,
-               net.hosting ? "ESC: CLOSE" : "ESC: LEAVE");
+        const char *go = net.hosting ? label_for("ENTER: START") : NULL;
+        const char *quit = label_for(net.hosting ? "ESC: CLOSE" : "ESC: LEAVE"), *mic = mic_label();
+        int a = go ? text_width(go) + 12 : 0, m = text_width(mic) + 12, q = text_width(quit) + 12;
+        int bx = mid - (a + (a ? 6 : 0) + m + 6 + q) / 2;
+        if (go) { button(bx, y + h - 13, a, go, PRESS_CROSS); bx += a + 6; }
+        button(bx, y + h - 13, m, mic, PRESS_MIC);
+        button(bx + m + 6, y + h - 13, q, quit, PRESS_CIRCLE);
     } else if (ui.screen == NOTICE) {
         panel(x, y + 30, w, 50, "PLAY WITH FRIENDS");
         text_center(mid, y + 50, notices[net.notice], 1, GOLD);
@@ -2485,6 +2497,9 @@ void game_draw(uint16_t *canvas) {
     snprintf(buf, sizeof buf, "%dM", world / PX_PER_M);
     text(6, 6, buf, 2, pal[HUD]);
 
+#ifdef WEB
+    if (net_on()) button(5, 20, text_width(mic_label()) + 12, mic_label(), PRESS_MIC);
+#endif
     if (mod.show_fps == FPS_GRAPH) {
         draw_graph();
     } else if (mod.show_fps == FPS_NUMBER) {
@@ -2570,7 +2585,7 @@ int web_hover(int x, int y) {
     return 1;
 }
 
-/* Returns what to press (1 cross, 2 circle), plus 4 for left or 8 for right. */
+/* Returns what to press: 1 cross, 2 circle, 4 left, 8 right, 16 microphone. */
 int web_click(int x, int y, int reach) {
     int i = find_zone(x, y, reach);
     if (i < 0) return 0;

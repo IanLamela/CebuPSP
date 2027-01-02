@@ -88,8 +88,8 @@ the game. Saves stay in that browser and are separate from the PSP's.
 
 **Multiplayer** is for 2 to 4 players. The host chooses Multiplayer, Host a game,
 and sends the 3 digit code to friends. They choose Join a game and type it.
-Everyone has a name of their own, and can turn on a microphone that the whole game
-hears until they leave. There are no mods in multiplayer.
+Everyone has a name of their own, and can turn a microphone on and off for the whole
+game to hear. There are no mods in multiplayer.
 Friends can still join after the start. The game ends when the host leaves.
 [PeerJS](https://peerjs.com) and its free public service introduce the browsers
 to each other, and after that they connect directly. So players' browsers can see
