@@ -393,6 +393,8 @@ static struct {
     double last_pos;
     int host;            /* the seat of whoever hosts; it can change */
     int open;            /* in, or on the way to, the freeroam */
+    int details;         /* the panel behind the ping is open */
+    int log[HISTORY], log_next, log_wait; /* the ping, twice a second */
     int back_row, wait;  /* wait: ms before a removed player may come back */
     Friend f[CROWD];
     struct { char text[40]; int slot, left; } news[3]; /* oldest first; left: steps to show */
@@ -1572,6 +1574,9 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 3.3.0", {
+        "CLICK YOUR PING FOR FPS, PING AND",
+        "LATENCY WITH GRAPHS" } },
     { "VERSION 3.2.0", { "YOUR PING IN THE TOP RIGHT CORNER" } },
     { "VERSION 3.1.2", {
         "SIMPLER MAIN MENU: CHOOSE YOUR",
@@ -1765,6 +1770,7 @@ static void net_start(void) {
     g.pos = net.me * 20 * 256; /* side by side */
     net.last_pos = net.me * 20;
     net.state = NET_PLAYING;
+    for (int i = 0; i < HISTORY; i++) net.log[i] = -1;
     go_to(PLAYING, 0);
 }
 
@@ -1879,7 +1885,7 @@ static void news_update(void) {
 }
 
 static void draw_news(void) {
-    int y = mod.show_fps == FPS_GRAPH ? 76 + HUD_DOWN : 5; /* clear of the graph */
+    int y = mod.show_fps == FPS_GRAPH && !net.details ? 76 + HUD_DOWN : 5; /* clear of the graph */
     for (int i = 0; i < NEWS && net.news[i].left; i++, y += 12) {
         int w = text_width(net.news[i].text) + 10, x = (VIEW_W - w) / 2;
         rect(x, y, w, 11, slot_color(net.news[i].slot));
@@ -1888,9 +1894,21 @@ static void draw_news(void) {
     }
 }
 
+/* Our own, or -1 while it is not known yet. Alone, nothing has to travel: 0. */
+static int my_ping(void) {
+    for (int i = 0; i < CROWD; i++)
+        if (i != net.me && net.f[i].used) return net.f[net.me].ping;
+    return 0;
+}
+
 /* Keeps friends moving smoothly between messages. */
 static void net_update(void) {
     news_update();
+    if (net_on() && ++net.log_wait >= 30) {
+        net.log_wait = 0;
+        net.log[net.log_next] = my_ping();
+        net.log_next = (net.log_next + 1) % HISTORY;
+    }
     for (int i = 0; i < CROWD; i++) {
         Friend *f = &net.f[i];
         if (!f->used || i == net.me) continue;
@@ -1972,17 +1990,66 @@ static void draw_ping(int x, int y, int ms) {
     text(x + 14, y + 2, buf, 1, ms < 0 ? DIM : c);
 }
 
-/* Our own, in the corner of the screen. Alone, nothing has to travel: 0. */
+static uint16_t ping_color(int ms) {
+    return ms <= 80 ? pack(90, 220, 110) : ms <= 150 ? pack(255, 214, 90)
+         : ms <= 300 ? pack(255, 150, 60) : pack(255, 80, 80);
+}
+
+/* FPS, ping and latency with their graphs; a click on the ping opens it. */
+static void draw_details(void) {
+    const int x = 152, y = 18, w = HISTORY + 4, tall = 18, h = 86, ms = my_ping();
+    const uint16_t good = pack(90, 220, 110), warn = pack(255, 214, 90), bad = pack(255, 80, 80);
+    const uint16_t grid = pack(44, 48, 78);
+    char buf[24];
+    rect(x, y, w, h, EDGE);
+    rect(x + 1, y + 1, w - 2, h - 2, BACK);
+
+    const int f1 = y + 11, f2 = y + 41; /* tops of the two graphs */
+    snprintf(buf, sizeof buf, "%d", perf.fps);
+    text(x + 3, y + 4, "FPS", 1, EDGE);
+    text(x + w - 3 - text_width(buf), y + 4, buf, 1, perf.fps >= ui.fps - 1 ? good
+         : perf.fps >= ui.fps * 5 / 6 ? warn : bad);
+    rect(x + 2, f1, HISTORY, tall, grid);
+    for (int i = 0; i < HISTORY; i++) { /* one column a frame: full height is the chosen rate */
+        const unsigned took = perf.shown[(perf.next + i) % HISTORY];
+        if (!took) continue;
+        int n = (int)((uint64_t)frame_goal() * tall / took);
+        if (n > tall) n = tall;
+        rect(x + 2 + i, f1 + tall - n, 1, n, n >= tall - 2 ? good : n >= tall / 2 ? warn : bad);
+    }
+
+    text(x + 3, f2 - 7, "PING", 1, EDGE);
+    if (ms < 0) strcpy(buf, "...");
+    else snprintf(buf, sizeof buf, "%d MS", ms > 999 ? 999 : ms);
+    text(x + w - 3 - text_width(buf), f2 - 7, buf, 1, ms < 0 ? DIM : ping_color(ms));
+    rect(x + 2, f2, HISTORY, tall, grid);
+    int top = 100; /* the scale grows with the worst one shown */
+    for (int i = 0; i < HISTORY; i++) if (net.log[i] > top) top = net.log[i];
+    for (int i = 0; i < HISTORY; i++) { /* half a second a column, newest on the right */
+        const int p = net.log[(net.log_next + i) % HISTORY];
+        if (p < 0) continue;
+        const int n = 1 + p * (tall - 1) / top;
+        rect(x + 2 + i, f2 + tall - n, 1, n, ping_color(p));
+    }
+
+    text(x + 3, f2 + tall + 4, "LATENCY", 1, EDGE); /* one way: half of there and back */
+    if (ms >= 0) snprintf(buf, sizeof buf, "%d MS", ((ms > 999 ? 999 : ms) + 1) / 2);
+    text(x + w - 3 - text_width(buf), f2 + tall + 4, buf, 1, ms < 0 ? DIM : ping_color(ms));
+    text_center(x + w / 2, f2 + tall + 15, web_touch ? "TAP TO CLOSE" : "CLICK TO CLOSE", 1, DIM);
+    zone(x, y, w, h, &net.details, 0, 0, 0, 0);
+}
+
+/* The corner of the screen. */
 static void draw_my_ping(void) {
-    int ms = 0;
-    for (int i = 0; i < CROWD; i++)
-        if (i != net.me && net.f[i].used) ms = net.f[net.me].ping;
+    const int ms = my_ping();
     char buf[16];
     if (ms < 0) strcpy(buf, "...");
     else snprintf(buf, sizeof buf, "%d MS", ms > 999 ? 999 : ms);
     const int w = 14 + text_width(buf) + 6, x = VIEW_W - 4 - w;
     rect(x, 3, w, 13, BACK);
     draw_ping(x + 3, 5, ms);
+    zone(x, 2, w, 15, &net.details, !net.details, 0, 0, 0);
+    if (net.details) draw_details();
 }
 
 static void draw_mic(int x, int y) {
@@ -2731,9 +2798,13 @@ void game_draw(uint16_t *canvas) {
     text(6, 6, buf, 2, pal[HUD]);
 
 #ifdef WEB
-    if (net_on()) draw_news();
     if (net_on()) draw_my_ping();
+    if (net_on()) draw_news();
     if (net_on() && !net.open) button(5, 20, text_width(mic_label()) + 12, mic_label(), PRESS_MIC);
+#endif
+#ifdef WEB
+    if (net_on() && net.details) ; /* the panel has it all */
+    else
 #endif
     if (mod.show_fps == FPS_GRAPH) {
         draw_graph();

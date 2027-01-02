@@ -1,5 +1,10 @@
 # StickWalk version history
 
+## 3.3.0 - 2027-01-02 (browser only)
+
+- Click or tap your ping while playing to open a panel with your FPS, ping and
+  latency, and a live graph of the last frames and of the last 40 seconds of ping
+
 ## 3.2.0 - 2027-01-02 (browser only)
 
 - Your ping is in the top right corner while playing, with coloured signal bars, in
