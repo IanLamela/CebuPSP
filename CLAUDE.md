@@ -10,8 +10,9 @@ they say otherwise, make changes for the browser version only (`stickwalk/web/`)
 
 - Rebuild `web/index.html` with `web/build.sh`. Do not rebuild `EBOOT.PBP` or the
   `-PSP.zip`, and do not ask for PSP tests.
-- The owner is collecting changes for one release: keep adding to 2.7.0, without a
-  new number, until they say to put it live (asked on 2027-01-02).
+- The owner wants few version numbers, so users are not confused: collect changes
+  in one unreleased version and keep its number until they say to put it live.
+  2.7.0 went live on 2027-01-02, so the next change starts a new number.
 - Whenever an update is done, send the owner the direct link:
   https://ianlamela.github.io/CebuPSP/stickwalk/web/ and say whether the update is
   live there yet.
