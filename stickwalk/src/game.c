@@ -1434,6 +1434,55 @@ static void panel(int x, int y, int w, int h, const char *name) {
     text_center(x + w / 2, y + 4, name, 1, BACK);
 }
 
+#ifdef WEB
+/* Parts of the screen that can be clicked, noted down as they are drawn. */
+enum { PRESS_CROSS = 1, PRESS_CIRCLE = 2 };
+
+static struct { int x, y, w, h, *var, val, hover, press, dir; } zones[48];
+static int nzones;
+
+/* A click sets *var to val, if there is one, and then acts like a button or an
+ * arrow. With hover set, pointing at it is enough to set *var. */
+static void zone(int x, int y, int w, int h, int *var, int val, int hover, int press, int dir) {
+    if (nzones == (int)(sizeof zones / sizeof *zones)) return;
+    zones[nzones].x = x; zones[nzones].y = y; zones[nzones].w = w; zones[nzones].h = h;
+    zones[nzones].var = var; zones[nzones].val = val; zones[nzones].hover = hover;
+    zones[nzones].press = press; zones[nzones++].dir = dir;
+}
+
+static void row_zone(int x, int y, int w, int h, int *var, int val) {
+    zone(x, y, w, h, var, val, 1, PRESS_CROSS, 0);
+}
+
+static void button(int x, int y, int w, const char *label, int press) {
+    rect(x, y, w, 11, EDGE);
+    rect(x + 1, y + 1, w - 2, 9, pack(58, 64, 110));
+    text_center(x + w / 2, y + 3, label, 1, EDGE);
+    zone(x, y, w, 11, 0, 0, 0, press, 0);
+}
+
+static void arrow(int x, int y, int dir) {
+    rect(x, y, 13, 13, GOLD);
+    rect(x + 1, y + 1, 11, 11, pack(58, 64, 110));
+    text(x + 5, y + 4, dir < 0 ? "<" : ">", 1, GOLD);
+    zone(x, y, 13, 13, 0, 0, 0, 0, dir);
+}
+#endif
+
+/* The bottom line of a page: a reminder on the PSP, real buttons in a browser. */
+static void footer(int cx, int y, const char *psp, const char *cross, const char *circle) {
+#ifdef WEB
+    (void)psp;
+    int a = cross ? text_width(cross) + 12 : 0, b = circle ? text_width(circle) + 12 : 0;
+    int x = cx - (a + b + (a && b ? 8 : 0)) / 2;
+    if (a) button(x, y - 4, a, cross, PRESS_CROSS);
+    if (b) button(x + (a ? a + 8 : 0), y - 4, b, circle, PRESS_CIRCLE);
+#else
+    (void)cross; (void)circle;
+    text_center(cx, y, psp, 1, DIM);
+#endif
+}
+
 /* A name on the left and, if it has one, its value between arrows. */
 static void menu_row(int x, int y, int w, const char *name, const char *val, int on) {
     if (on) rect(x + 2, y - 2, w - 4, 9, pack(58, 64, 110));
@@ -1445,6 +1494,14 @@ static void menu_row(int x, int y, int w, const char *name, const char *val, int
         text(x + w - 7, y, ">", 1, GOLD);
     }
 }
+
+#ifdef WEB
+#define K_SELECT "ENTER: SELECT"
+#define K_CHANGE "A-D OR CLICK: CHANGE"
+#else
+#define K_SELECT "X: SELECT"
+#define K_CHANGE "LEFT-RIGHT: CHANGE"
+#endif
 
 static void draw_menu(void) {
     static const char *const names[NROWS] = {
@@ -1468,12 +1525,19 @@ static void draw_menu(void) {
         case M_FPS: strcpy(val, fps_names[mod.show_fps]); break;
         }
         menu_row(x, ry, w, names[i], val, on);
+#ifdef WEB
+        row_zone(x, ry - 2, w, 9, &mod.row, i);
+        if (*val) {
+            zone(x + w - 68, ry - 2, 14, 9, &mod.row, i, 1, 0, -1);
+            zone(x + w - 54, ry - 2, 54, 9, &mod.row, i, 1, 0, 1);
+        }
+#endif
     }
-    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? "X: SELECT"
+    text_center(x + w / 2, y + h - 7, mod.row >= M_RESET ? K_SELECT
 #ifdef WEB
                 : net_on() && !net.hosting && between(mod.row, M_CYCLE, M_WEATHER) ? "THE HOST CHOOSES THIS"
 #endif
-                : "LEFT-RIGHT: CHANGE", 1, DIM);
+                : K_CHANGE, 1, DIM);
 }
 
 /* ---- main menu -------------------------------------------------------- */
@@ -1482,6 +1546,11 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.4.0", {
+        "W-A-S-D, ENTER AND ESC CONTROLS",
+        "CLICK ANY MENU WITH THE MOUSE",
+        "PAUSE MENU: RESUME, SAVE, MAIN MENU",
+        "WALKS START STANDING STILL" } },
     { "VERSION 2.3.0", {
         "MULTIPLAYER: 2 TO 4 PLAYERS IN A",
         "PRIVATE GAME WITH A 3 DIGIT CODE" } },
@@ -1628,6 +1697,7 @@ static void net_leave(int screen, int row) {
 static void net_start(void) {
     mod_reset();
     new_walk();
+    g.autowalk = 0;
     g.pos = net.me * 20 * 256; /* side by side */
     net.last_pos = net.me * 20;
     net.state = NET_PLAYING;
@@ -1735,10 +1805,12 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
         static const char *const help[3] = { "GET A 3 DIGIT CODE TO SEND TO YOUR FRIENDS",
             "TYPE THE CODE YOUR FRIEND SENT YOU", "RETURN TO THE MAIN MENU" };
         panel(x, y, w, h, "PLAY WITH FRIENDS");
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 3; i++) {
             text_center(mid, y + 24 + i * 17, names[i], 2, i == ui.row ? GOLD : DIM);
+            row_zone(x + 10, y + 20 + i * 17, w - 20, 17, &ui.row, i);
+        }
         text_center(mid, y + 82, help[ui.row], 1, EDGE);
-        text_center(mid, y + h - 9, "UP TO 4 PLAYERS   X: SELECT   O: BACK", 1, DIM);
+        footer(mid, y + h - 9, "", "ENTER: SELECT", "ESC: BACK");
     } else if (ui.screen == JOIN) {
         panel(x, y, w, h, "JOIN A GAME");
         text_center(mid, y + 22, "TYPE THE 3 DIGIT CODE", 1, EDGE);
@@ -1748,15 +1820,16 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             rect(cx - 13, y + 36, 27, 38, pack(58, 64, 110));
             snprintf(buf, sizeof buf, "%d", net.digit[i]);
             text(cx - 7, y + 43, buf, 5, i == net.at ? GOLD : EDGE);
+            zone(cx - 16, y + 33, 33, 44, &net.at, i, 0, 0, 0);
         }
-        text_center(mid, y + 86, "OR USE THE ARROWS", 1, DIM);
-        text_center(mid, y + h - 9, "X: JOIN   O: BACK", 1, DIM);
+        text_center(mid, y + 86, "OR PICK THE NUMBERS WITH W-A-S-D", 1, DIM);
+        footer(mid, y + h - 9, "", "ENTER: JOIN", "ESC: BACK");
     } else if (ui.screen == LOBBY) {
         panel(x - 12, y, w + 24, h, net.hosting ? "YOUR PRIVATE GAME" : "PRIVATE GAME");
         if (net.state == NET_CONNECTING) {
             snprintf(buf, sizeof buf, net.hosting ? "SETTING UP..." : "LOOKING FOR GAME %03d...", net.code);
             text_center(mid, y + 52, buf, 1, GOLD);
-            text_center(mid, y + h - 9, "O: CANCEL", 1, DIM);
+            footer(mid, y + h - 9, "", NULL, "ESC: CANCEL");
             return;
         }
         text(x, y + 20, "CODE", 1, EDGE);
@@ -1778,12 +1851,15 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             draw_walker(who, cx, y + 83, &p);
             text_center(cx, y + 89, cast[who].name, 1, EDGE);
         }
-        text_center(mid, y + h - 9, net.hosting ? "LEFT-RIGHT: CHARACTER   X: START   O: CLOSE"
-                    : "LEFT-RIGHT: CHARACTER   O: LEAVE", 1, DIM);
+        int cx = x + 21 + net.me * 50; /* change your own character */
+        arrow(cx - 22, y + 55, -1);
+        arrow(cx + 10, y + 55, 1);
+        footer(mid, y + h - 9, "", net.hosting ? "ENTER: START" : NULL,
+               net.hosting ? "ESC: CLOSE" : "ESC: LEAVE");
     } else if (ui.screen == NOTICE) {
         panel(x, y + 30, w, 50, "PLAY WITH FRIENDS");
         text_center(mid, y + 50, notices[net.notice], 1, GOLD);
-        text_center(mid, y + 70, "X: OK", 1, DIM);
+        footer(mid, y + 69, "", "ENTER: OK", NULL);
     }
 }
 #endif
@@ -1798,7 +1874,13 @@ static void ui_update(const Input *in) {
         if (!in->cross && !in->start) break;
         switch (ui.row) {
         case R_CONTINUE: continue_walk(); go_to(PLAYING, 0); break;
-        case R_NEW: new_walk(); go_to(PLAYING, 0); break;
+        case R_NEW:
+            new_walk();
+#ifdef WEB
+            g.autowalk = 0; /* wait for a key, as on any computer game */
+#endif
+            go_to(PLAYING, 0);
+            break;
 #ifdef WEB
         case R_FRIENDS: go_to(FRIENDS, 0); break;
 #endif
@@ -1855,12 +1937,20 @@ static void draw_ui(void) {
             outlined(mid, top + (i - first) * gap,
                      first && i == R_NEW ? "PLAY" : items[i], 2, i == ui.row ? GOLD : EDGE);
         const char *on = first && ui.row == R_NEW ? "PLAY" : items[ui.row];
+#ifdef WEB
+        for (int i = first; i < NMAIN; i++)
+            row_zone(mid - 60, top + (i - first) * gap - 1, 120, gap, &ui.row, i);
+#endif
         int half = text_width(on) + 8, ry = top + (ui.row - first) * gap;
         outlined(mid - half, ry, ">", 2, GOLD);
         outlined(mid + half, ry, "<", 2, GOLD);
+#ifdef WEB
+        char hint[48] = "W-S OR MOUSE: CHOOSE   ENTER: SELECT";
+#else
         char hint[48] = "UP-DOWN: CHOOSE   X: SELECT";
+#endif
         if (ui.row == R_CONTINUE)
-            snprintf(hint, sizeof hint, "SAVED AT %dM   X: SELECT", (int)((saved.pos >> 8) / PX_PER_M));
+            snprintf(hint, sizeof hint, "SAVED AT %dM   " K_SELECT, (int)((saved.pos >> 8) / PX_PER_M));
         outlined(mid, 127, hint, 1, EDGE);
         text(VIEW_W - 5 - text_width("V" GAME_VERSION), 6, "V" GAME_VERSION, 1, pal[HUD]);
     } else if (ui.screen == CHARACTERS) {
@@ -1873,56 +1963,113 @@ static void draw_ui(void) {
             }
             Pose p = { on ? WALK_SPEED : 0, on ? (g.anim % 48) / 48.0f : 0, 0, 0, 1, 0, 1 };
             draw_walker(i, cx, y + 64, &p);
+#ifdef WEB
+            zone(cx - 17, y + 20, 35, 52, &ui.who, i, 0, 0, 0);
+#endif
         }
         text_center(mid, y + 80, cast[ui.who].name, 2, GOLD);
-        text_center(mid, y + h - 9, "LEFT-RIGHT: CHOOSE   X: SELECT", 1, DIM);
+        footer(mid, y + h - 9, "LEFT-RIGHT: CHOOSE   X: SELECT", "ENTER: SELECT", "ESC: BACK");
     } else if (ui.screen == OPTIONS) {
         static const char *const names[NOPTIONS] = {
             "CHEATS", "FRAME RATE", "SHOW FPS", "CONTROLS GUIDE", "BACK" };
         static const char *const help[NOPTIONS] = {
+#ifdef WEB
+            "ALLOW THE MOD MENU, Q WHILE PLAYING",
+            "60 IS SMOOTHER, 30 IS LESS WORK",
+#else
             "ALLOW THE MOD MENU, L+UP WHILE PLAYING",
             "60 IS SMOOTHER, 30 IS LESS WORK FOR THE PSP",
+#endif
             "FRAME RATE AS A NUMBER OR LIVE GRAPH",
             "SEE WHAT EVERY BUTTON DOES", "RETURN TO THE MAIN MENU" };
         const char *val[NOPTIONS] = { ui.cheats ? "ALLOWED" : "OFF",
             ui.fps == 60 ? "60 FPS" : "30 FPS", fps_names[mod.show_fps], "", "" };
         panel(x, y, w, h, "OPTIONS");
-        for (int i = 0; i < NOPTIONS; i++)
+        for (int i = 0; i < NOPTIONS; i++) {
             menu_row(x, y + 20 + i * 12, w, names[i], val[i], i == ui.row);
+#ifdef WEB
+            row_zone(x, y + 17 + i * 12, w, 12, &ui.row, i);
+            if (*val[i]) zone(x + w - 70, y + 17 + i * 12, 16, 12, &ui.row, i, 1, 0, -1);
+#endif
+        }
         text_center(mid, y + 88, help[ui.row], 1, EDGE);
-        text_center(mid, y + h - 9, ui.row >= O_CONTROLS ? "X: SELECT   O: BACK"
-                    : "LEFT-RIGHT: CHANGE   O: BACK", 1, DIM);
+        footer(mid, y + h - 9, ui.row >= O_CONTROLS ? "X: SELECT   O: BACK"
+               : "LEFT-RIGHT: CHANGE   O: BACK", ui.row >= O_CONTROLS ? "ENTER: SELECT"
+               : "ENTER: CHANGE", "ESC: BACK");
     } else if (ui.screen == CONTROLS) {
         static const char *const keys[][2] = {
+#ifdef WEB
+            { "D OR RIGHT", "WALK" }, { "SHIFT", "RUN, HOLD" },
+            { "SPACE, W OR UP", "JUMP" }, { "F", "AUTO-WALK ON, OFF" },
+            { "Q", "MOD MENU, IF ALLOWED" }, { "M", "MUSIC ON, OFF" },
+            { "ESC OR P", "PAUSE, SAVE, MAIN MENU" }, { "W-A-S-D", "MOVE IN MENUS" },
+            { "ENTER", "SELECT" }, { "ESC", "BACK" } };
+#else
             { "RIGHT", "WALK" }, { "R OR SQUARE", "RUN, HOLD" },
             { "X", "JUMP" }, { "O", "AUTO-WALK ON, OFF" },
             { "L+UP", "MOD MENU, IF ALLOWED" }, { "TRIANGLE", "MUSIC ON, OFF" },
             { "START", "PAUSE" }, { "START, THEN SQUARE", "SAVE THE WALK" },
             { "START, THEN O", "MAIN MENU" }, { "HOME", "QUIT THE GAME" } };
+#endif
         panel(x, y, w, h, "CONTROLS");
         for (int i = 0; i < 10; i++) {
             text(x + 12, y + 16 + i * 9, keys[i][0], 1, GOLD);
             text(x + 92, y + 16 + i * 9, keys[i][1], 1, EDGE);
         }
-        text_center(mid, y + h - 9, "O: BACK", 1, DIM);
+        footer(mid, y + h - 9, "O: BACK", NULL, "ESC: BACK");
     } else if (ui.screen == ABOUT) {
         panel(x, y, w, h, "ABOUT STICKWALK");
         text_center(mid, y + 17, "MADE BY IANLAMELA", 1, GOLD);
         text_center(mid, y + 25, "GITHUB.COM/IANLAMELA/CEBUPSP", 1, EDGE);
         rect(x + 8, y + 34, w - 16, 1, DIM);
         text_center(mid, y + 40, versions[ui.version].name, 1, GOLD);
+#ifdef WEB
+        arrow(mid - 50, y + 36, -1);
+        arrow(mid + 38, y + 36, 1);
+#else
         text(mid - 40, y + 40, "<", 1, GOLD);
         text(mid + 38, y + 40, ">", 1, GOLD);
+#endif
         for (int i = 0; i < 7 && versions[ui.version].changes[i]; i++) {
             text(x + 9, y + 51 + i * 9, "-", 1, DIM);
             text(x + 16, y + 51 + i * 9, versions[ui.version].changes[i], 1, EDGE);
         }
-        text_center(mid, y + h - 9, "LEFT-RIGHT: OTHER VERSIONS   O: BACK", 1, DIM);
+        footer(mid, y + h - 9, "LEFT-RIGHT: OTHER VERSIONS   O: BACK", NULL, "ESC: BACK");
     }
 #ifdef WEB
     else draw_net_ui(x, y, w, h, mid);
 #endif
 }
+
+#ifdef WEB
+/* ---- pause menu ------------------------------------------------------- */
+
+static int web_touch;
+
+static int pause_rows(void) { return net_on() ? 2 : 3; }
+
+static const char *pause_name(int row) {
+    static const char *const solo[3] = { "RESUME", "SAVE WALK", "MAIN MENU" };
+    return row && net_on() ? "LEAVE GAME" : solo[row];
+}
+
+static void pause_update(const Input *in) {
+    navigate(in, &ui.row, pause_rows());
+    if (!in->cross) return;
+    audio.blips++;
+    if (ui.row == 0) {
+        g.paused = 0;
+        saving.message = MSG_NONE;
+    } else if (net_on()) net_leave(FRIENDS, !net.hosting);
+    else if (ui.row == 1) {
+        saving.walk = 1;
+        saving.message = MSG_SAVING;
+    } else {
+        new_walk();
+        go_to(MAIN_MENU, first_row());
+    }
+}
+#endif
 
 /* ---- public API ------------------------------------------------------- */
 
@@ -2094,6 +2241,14 @@ void game_update(const Input *in) {
         in = &nothing; /* friends do not wait: the street goes on */
     }
 
+#ifdef WEB
+    if (g.paused && playing && !in->start) {
+        pause_update(in);
+        if (ui.screen != PLAYING) return;
+        if (!g.paused) in = &nothing; /* the same key must not make him jump */
+    }
+    if (in->start) { ui.row = 0; ui.held = -1; }
+#endif
     if (in->start) {
         g.paused = !g.paused;
         saving.message = MSG_NONE;
@@ -2234,6 +2389,9 @@ static void text_right(int y, const char *s) {
 
 void game_draw(uint16_t *canvas) {
     fb = canvas;
+#ifdef WEB
+    nzones = 0;
+#endif
     const int man_x = VIEW_W / 2;
     int world = (int)(g.pos >> 8), cam = world - man_x;
 
@@ -2282,18 +2440,92 @@ void game_draw(uint16_t *canvas) {
     if (mod.open) {
         draw_menu();
     } else if (g.paused) {
+#ifdef WEB
+        title(man_x, 20, "PAUSED", 3);
+        for (int i = 0; i < pause_rows(); i++) {
+            outlined(man_x, 52 + i * 13, pause_name(i), 2, i == ui.row ? GOLD : EDGE);
+            row_zone(man_x - 60, 50 + i * 13, 120, 13, &ui.row, i);
+        }
+#else
         title(man_x, 36, "PAUSED", 3);
-        outlined(man_x, 60, net_on() ? "START: RESUME   O: LEAVE THE GAME"
-                 : "START: RESUME   SQUARE: SAVE   O: MAIN MENU", 1, EDGE);
+        outlined(man_x, 60, "START: RESUME   SQUARE: SAVE   O: MAIN MENU", 1, EDGE);
+#endif
         static const char *const messages[NMESSAGES] = { "", "SAVING...", "WALK SAVED",
             "WALK SAVED, BUT NOT IN THE PSP SAVE LIST",
-            "COULD NOT SAVE: MEMORY STICK FULL OR LOCKED" };
-        if (saving.message) outlined(man_x, 72, messages[saving.message], 1, GOLD);
+            
+#ifdef WEB
+            "COULD NOT SAVE: BROWSER STORAGE IS OFF"
+#else
+            "COULD NOT SAVE: MEMORY STICK FULL OR LOCKED"
+#endif
+        };
+        #ifdef WEB
+        const int my = 42;
+#else
+        const int my = 72;
+#endif
+        if (saving.message) outlined(man_x, my, messages[saving.message], 1, GOLD);
     } else if (g.frame < 5 * 60) { /* a reminder as the walk begins */
+#ifdef WEB
+        if (web_touch) return; /* the buttons are labelled */
+        outlined(man_x, 124, ui.cheats ? "D: WALK   SPACE: JUMP   SHIFT: RUN   Q: MODS   ESC: MENU"
+                 : "D: WALK   SPACE: JUMP   SHIFT: RUN   ESC: MENU", 1, EDGE);
+#else
         outlined(man_x, 124, ui.cheats ? "X: JUMP   R: RUN   L+UP: MOD MENU   START: PAUSE"
                  : "X: JUMP   R: RUN   START: PAUSE", 1, EDGE);
+#endif
     }
 }
+
+/* ---- what page.html calls for keys and clicks -------------------------- */
+
+#ifdef WEB
+int web_context(void) {
+    return ui.screen != PLAYING ? IN_MENU : mod.open ? IN_MODS : g.paused ? IN_PAUSE : IN_GAME;
+}
+
+int web_state(void) { /* for the buttons under the game */
+    return (ui.screen == PLAYING) | g.paused << 1 | mod.open << 2 | (g.autowalk != 0) << 3
+         | (audio.music != 0) << 4 | (ui.cheats && !(net_on() && !net.cheats)) << 5;
+}
+
+void web_set_touch(int on) { web_touch = on; }
+
+/* The zone at a point, or the nearest one within reach, for fingers. */
+static int find_zone(int x, int y, int reach) {
+    int best = -1, near = reach + 1;
+    for (int i = nzones - 1; i >= 0; i--) {
+        int dx = x < zones[i].x ? zones[i].x - x : x - (zones[i].x + zones[i].w - 1);
+        int dy = y < zones[i].y ? zones[i].y - y : y - (zones[i].y + zones[i].h - 1);
+        int d = dx > dy ? dx : dy;
+        if (d < 0) d = 0;
+        if (d < near) { near = d; best = i; }
+    }
+    return best;
+}
+
+int web_hover(int x, int y) {
+    int i = find_zone(x, y, 0);
+    if (i < 0) return 0;
+    if (zones[i].hover && *zones[i].var != zones[i].val) {
+        *zones[i].var = zones[i].val;
+        audio.blips++;
+    }
+    return 1;
+}
+
+/* Returns what to press (1 cross, 2 circle), plus 4 for left or 8 for right. */
+int web_click(int x, int y, int reach) {
+    int i = find_zone(x, y, reach);
+    if (i < 0) return 0;
+    if (zones[i].var) {
+        *zones[i].var = zones[i].val;
+        if (!zones[i].press && !zones[i].dir) audio.blips++;
+    }
+    ui.held = 0; /* so a quick second click counts as well */
+    return zones[i].press | (zones[i].dir < 0) << 2 | (zones[i].dir > 0) << 3;
+}
+#endif
 
 /* ---- what page.html calls to play with friends ------------------------- */
 

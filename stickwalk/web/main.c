@@ -25,12 +25,19 @@ EMSCRIPTEN_KEEPALIVE const void *web_save_data(void) { return to_save; }
 EMSCRIPTEN_KEEPALIVE int web_save_slot(void) { return save_slot; }
 EMSCRIPTEN_KEEPALIVE void web_save_done(int ok) { game_save_done(ok, 1); }
 
-/* pressed: 1 cross, 2 circle, 4 square, 8 triangle, 16 start */
-EMSCRIPTEN_KEEPALIVE void web_step(int dir, int vert, int run, int l_up, int pressed) {
-    Input in = { .dir = dir, .vert = vert, .run = run, .l_up = l_up,
-                 .cross = pressed & 1, .circle = pressed >> 1 & 1,
-                 .square = pressed >> 2 & 1, .triangle = pressed >> 3 & 1,
-                 .start = pressed >> 4 & 1 };
+/* What was pressed since the last step. The first five are a gamepad's buttons.
+ * The rest are keys, which mean different things in menus and in the game. */
+enum { CROSS = 1, CIRCLE = 2, SQUARE = 4, TRIANGLE = 8, START = 16,
+       ENTER = 32, ESC = 64, SPACE = 128, UP = 256, AUTO = 512, PAUSE = 1024 };
+
+EMSCRIPTEN_KEEPALIVE void web_step(int dir, int vert, int run, int mods, int p) {
+    int at = web_context(), walking = at == IN_GAME, pausable = walking || at == IN_PAUSE;
+    Input in = { .dir = dir, .vert = vert, .run = run, .l_up = mods };
+    in.cross = p & (CROSS | SPACE) || (walking ? p & UP : p & ENTER);
+    in.circle = p & CIRCLE || (walking && p & AUTO) || (!pausable && p & ESC);
+    in.start = p & START || (pausable && p & (ESC | PAUSE));
+    in.square = (p & SQUARE) != 0;
+    in.triangle = (p & TRIANGLE) != 0;
     game_update(&in);
 }
 

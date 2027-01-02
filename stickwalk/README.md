@@ -83,7 +83,7 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 ## Browser version
 
 `web/index.html` is the same game for a web browser, in one file. Play with a
-keyboard, a gamepad or the buttons on a phone screen. The keys are listed under
+keyboard and mouse, a gamepad or the buttons on a phone screen. The keys are listed under
 the game. Saves stay in that browser and are separate from the PSP's.
 
 **Multiplayer** is for 2 to 4 players. The host chooses Multiplayer, Host a game,

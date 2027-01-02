@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>StickWalk Colon Street</title>
-<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather, save the walk, or walk with up to three friends in a private game joined with a 3 digit code. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
+<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard and mouse, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather, save the walk, or walk with up to three friends in a private game joined with a 3 digit code. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Pixelify+Sans:wght@700&display=swap">
 <style>
@@ -17,7 +17,7 @@ body{margin:0;color-scheme:light;background:var(--pave);color:var(--ink);font:50
 h1{font:700 clamp(28px,6vw,42px)/1.05 "Pixelify Sans",monospace;margin:0}
 .awning{height:26px;background:repeating-linear-gradient(90deg,var(--orange) 0 24px,#fff 24px 48px);-webkit-mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat;mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat}
 .screen{margin:6px 10px 0;background:#14161f;padding:6px}
-canvas{display:block;width:100%;aspect-ratio:240/136;image-rendering:pixelated;touch-action:none}
+canvas{display:block;cursor:default;width:100%;aspect-ratio:240/136;image-rendering:pixelated;touch-action:none}
 .screen:fullscreen{margin:0;padding:0;display:grid;place-items:center;background:#000}
 .screen:fullscreen canvas{width:min(100vw,calc(100vh*240/136))}
 .kerb{height:12px;flex:none;background:repeating-linear-gradient(90deg,var(--ochre) 0 32px,#2c2c34 32px 64px)}
@@ -29,17 +29,15 @@ button:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
 .keys{list-style:none;margin:0 auto;padding:14px 18px;max-width:960px;background:#f6f4ec;border:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 20px}
 .keys li{display:flex;gap:8px;align-items:center}
 kbd{font:700 14px/1 Figtree,system-ui,sans-serif;background:var(--ink);color:#fff;border-radius:4px;padding:6px 8px;white-space:nowrap}
-.pad{display:none;max-width:560px;margin:0 auto;grid-template-columns:1fr 1fr;gap:12px 20px;align-items:center}
-.cross,.face{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,48px);gap:2px;justify-content:start}
-.face{justify-content:end}
-.cross button,.face button{min-height:0}
-.face button{border-radius:50%;font-size:20px}
-.u{grid-area:1/2}.l{grid-area:2/1}.r{grid-area:2/3}.d{grid-area:3/2}
-.nums{display:none;grid-column:1/-1;grid-template-columns:repeat(5,1fr);gap:8px}.joining .nums{display:grid}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:960px;margin:0 auto 12px}
+.bar button{padding:0 16px}button:disabled{opacity:.45;cursor:default}
+.nums{display:none;grid-template-columns:repeat(5,1fr);gap:8px;max-width:420px;margin:0 auto 12px}.joining .nums{display:grid}
+.pad{display:none;max-width:560px;margin:0 auto;gap:10px;grid-template-columns:repeat(6,1fr)}
+.pad button{min-height:56px;padding:0 4px}.pad .big{min-height:96px;font-size:20px;grid-column:span 2}
+.touch .play .game,.touch .menu .menus{display:grid}
 #invite{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;max-width:960px;margin:0 auto 12px;padding:10px 14px;background:var(--ochre);border:2px solid var(--ink)}#invite[hidden]{display:none}#invite span{flex:1 1 220px}#invite button{padding:0 14px}
-.row{grid-column:1/-1;display:flex;gap:8px}.row button{flex:1}
 p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
-@media(pointer:coarse){.pad{display:grid}.keys{display:none}.shop{width:min(100%,960px)}.street{padding:10px 8px 0}}
+.touch .keys{display:none}.touch .shop{width:min(100%,960px)}.touch .street{padding:10px 8px 0}
 @media(max-width:480px){.street{padding:10px 0 0}.shop{border-inline:0;box-shadow:none}.screen{margin-inline:0}}
 </style>
 </head>
@@ -52,37 +50,42 @@ p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
   </main>
 </div>
 <div class="kerb"></div>
-<div class="pave">
+<div class="pave menu" id="pave">
   <div id="invite" hidden><span id="invitetext" role="status"></span><button id="copy" type="button">Copy invite</button></div>
-  <ul class="keys">
-    <li><kbd>→</kbd> Walk forward</li>
-    <li><kbd>R</kbd> or <kbd>Shift</kbd> Run</li>
-    <li><kbd>X</kbd> or <kbd>Space</kbd> Jump, select</li>
-    <li><kbd>O</kbd> or <kbd>Esc</kbd> Auto-walk, back</li>
-    <li><kbd>Enter</kbd> Start, pause</li>
-    <li><kbd>S</kbd> Save, while paused</li>
-    <li><kbd>L</kbd> Mod menu: weather, speed</li>
-    <li><kbd>T</kbd> Music on, off</li>
-    <li><kbd>↑</kbd> <kbd>↓</kbd> Choose in menus</li>
-    <li><kbd>0</kbd> to <kbd>9</kbd> Type a friend's code</li>
-  </ul>
-  <div class="pad" id="pad">
-    <div class="nums" id="nums"></div>
-    <div class="row"><button type="button" data-k="mod">Mod menu</button><button type="button" data-k="start">Start</button><button type="button" data-k="run">Run</button></div>
-    <div class="cross"><button type="button" class="u" data-k="up" aria-label="Up">▲</button><button type="button" class="l" data-k="left" aria-label="Left">◀</button><button type="button" class="r" data-k="right" aria-label="Right">▶</button><button type="button" class="d" data-k="down" aria-label="Down">▼</button></div>
-    <div class="face"><button type="button" class="u" data-k="triangle" aria-label="Triangle: music">△</button><button type="button" class="l" data-k="square" aria-label="Square: save while paused">□</button><button type="button" class="r" data-k="circle" aria-label="Circle: auto-walk, back">○</button><button type="button" class="d" data-k="cross" aria-label="Cross: jump, select">✕</button></div>
+  <div class="bar">
+    <button type="button" id="b-pause" data-p="pause">Pause</button>
+    <button type="button" id="b-mods" data-p="mod">Mod menu</button>
+    <button type="button" id="b-auto" data-p="auto">Auto-walk: off</button>
+    <button type="button" id="b-music" data-p="triangle">Music: on</button>
   </div>
-  <p id="note">Walks are saved in this browser only: pause, then press S or □. Friends can join you from Multiplayer in the main menu.</p>
+  <div class="nums" id="nums"></div>
+  <div class="pad game"><button type="button" class="big" data-k="right">Walk</button><button type="button" class="big" data-k="run">Run</button><button type="button" class="big" data-k="space">Jump</button></div>
+  <div class="pad menus"><button type="button" data-k="left" aria-label="Left">◀</button><button type="button" data-k="up" aria-label="Up">▲</button><button type="button" data-k="down" aria-label="Down">▼</button><button type="button" data-k="right" aria-label="Right">▶</button><button type="button" data-k="enter">OK</button><button type="button" data-k="esc">Back</button></div>
+  <ul class="keys">
+    <li><kbd>D</kbd> or <kbd>→</kbd> Walk forward</li>
+    <li><kbd>Space</kbd> or <kbd>W</kbd> Jump</li>
+    <li><kbd>Shift</kbd> Run</li>
+    <li><kbd>Esc</kbd> or <kbd>P</kbd> Pause, save, main menu</li>
+    <li><kbd>Q</kbd> Mod menu: weather, speed</li>
+    <li><kbd>F</kbd> Auto-walk on, off</li>
+    <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or mouse, in menus</li>
+    <li><kbd>Enter</kbd> Select, <kbd>Esc</kbd> Back</li>
+    <li><kbd>M</kbd> Music on, off</li>
+  </ul>
+  <p id="note">Walks are saved in this browser only, from the pause menu. Friends can join you from Multiplayer in the main menu.</p>
 </div>
 <!--GAME-->
 <script>
 StickWalk().then(game => {
   const $ = id => document.getElementById(id);
   const STEP = 1000 / 59.94;
-  const PRESS = { cross: 1, circle: 2, square: 4, triangle: 8, start: 16 };
-  const KEYS = { ArrowRight: 'right', ArrowLeft: 'left', ArrowUp: 'up', ArrowDown: 'down',
-    KeyR: 'run', ShiftLeft: 'run', ShiftRight: 'run', KeyX: 'cross', Space: 'cross',
-    KeyO: 'circle', Escape: 'circle', Enter: 'start', KeyS: 'square', KeyT: 'triangle', KeyL: 'mod' };
+  const PRESS = { cross: 1, circle: 2, square: 4, triangle: 8, start: 16,
+    enter: 32, esc: 64, space: 128, up: 256, auto: 512, pause: 1024 };
+  const KEYS = { KeyD: 'right', ArrowRight: 'right', KeyA: 'left', ArrowLeft: 'left',
+    KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'space',
+    ShiftLeft: 'run', ShiftRight: 'run', Enter: 'enter', NumpadEnter: 'enter', Escape: 'esc',
+    KeyP: 'pause', KeyQ: 'mod', KeyF: 'auto', KeyM: 'triangle' };
+  const IN_GAME = 3;
 
   /* ---- input: what is held, by whom, and what was pressed since last step */
   const held = {};
@@ -126,16 +129,43 @@ StickWalk().then(game => {
     if (b) { down(b.dataset.k, id); b.classList.add('held'); fingers.set(id, b); }
     else if (was) fingers.set(id, null);
   };
-  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('#pad button[data-k]'); };
-  $('pad').addEventListener('pointerdown', e => {
-    if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
-    e.preventDefault();
-    touch('p' + e.pointerId, under(e));
-  });
+  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('.pad button'); };
+  for (const pad of document.querySelectorAll('.pad')) {
+    pad.addEventListener('pointerdown', e => {
+      if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+      e.preventDefault();
+      touch('p' + e.pointerId, under(e));
+    });
+    pad.addEventListener('contextmenu', e => e.preventDefault());
+  }
   addEventListener('pointermove', e => fingers.has('p' + e.pointerId) && touch('p' + e.pointerId, under(e)));
   for (const n of ['pointerup', 'pointercancel'])
     addEventListener(n, e => { touch('p' + e.pointerId, null); fingers.delete('p' + e.pointerId); wake(); });
-  $('pad').addEventListener('contextmenu', e => e.preventDefault());
+
+  /* The bar under the game. Focus goes back to the game so its keys keep working. */
+  for (const b of document.querySelectorAll('.bar button'))
+    b.addEventListener('click', () => { down(b.dataset.p, 'bar'); up(b.dataset.p, 'bar'); b.blur(); });
+
+  /* Menus can be clicked. The game knows what it has drawn where. */
+  const spot = e => {
+    const r = $('view').getBoundingClientRect();
+    return [Math.floor((e.clientX - r.left) * 240 / r.width), Math.floor((e.clientY - r.top) * 136 / r.height)];
+  };
+  let mouse = null, clicks = [];
+  const point = () => { $('view').style.cursor = mouse && game._web_hover(...mouse) ? 'pointer' : 'default'; };
+  $('view').addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse = spot(e); point(); } });
+  $('view').addEventListener('pointerleave', () => { mouse = null; });
+  $('view').addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const got = game._web_click(...spot(e), e.pointerType === 'mouse' ? 0 : 7);
+    if (got) clicks.push(got);
+  });
+
+  /* Show finger buttons once the screen is touched, keys once a key is used. */
+  const fingersMode = on => { document.body.classList.toggle('touch', on); game._web_set_touch(+on); };
+  fingersMode(matchMedia('(pointer: coarse)').matches);
+  addEventListener('pointerdown', e => e.pointerType === 'touch' && fingersMode(true), true);
+  addEventListener('keydown', () => fingersMode(false));
 
   /* A number pad for the code, on phones. */
   $('nums').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => `<button type="button" data-d="${d}">${d}</button>`).join('');
@@ -362,14 +392,30 @@ StickWalk().then(game => {
   /* ---- the game loop: always 60 steps a second, whatever the screen does */
   const ctx = $('view').getContext('2d'), image = ctx.createImageData(240, 136);
   const step = () => {
-    game._web_step(on('right') - on('left'), on('down') - on('up'), +on('run'), +on('mod'), pressed);
+    const c = clicks.shift() || 0;
+    game._web_step((c >> 3 & 1) - (c >> 2 & 1) || on('right') - on('left'), on('down') - on('up'),
+      +on('run'), +on('mod'), pressed | c & 3);
     pressed = 0;
     tapped.clear();
     save();
     const ask = game._net_request();
     if (ask) friends(ask);
   };
-  let last = 0, owed = 0, drawn = 0;
+  let last = 0, owed = 0, drawn = 0, shown = '';
+  const bar = () => { /* keep the page's buttons true to the game */
+    const s = game._web_state(), at = game._web_context(), join = game._net_screen_join();
+    if (shown === s + '/' + at + '/' + join) return;
+    shown = s + '/' + at + '/' + join;
+    const playing = s & 1;
+    $('pave').className = 'pave ' + (at === IN_GAME ? 'play' : 'menu') + (join ? ' joining' : '');
+    $('b-pause').textContent = s & 2 ? 'Resume' : 'Pause';
+    $('b-pause').disabled = !playing || !!(s & 4);
+    $('b-mods').textContent = s & 4 ? 'Close mod menu' : 'Mod menu';
+    $('b-mods').disabled = !playing || !!(s & 2) || !(s & 32);
+    $('b-auto').textContent = 'Auto-walk: ' + (playing && s & 8 ? 'on' : 'off');
+    $('b-auto').disabled = at !== IN_GAME;
+    $('b-music').textContent = 'Music: ' + (s & 16 ? 'on' : 'off');
+  };
   const frame = now => {
     requestAnimationFrame(frame);
     let dt = Math.min(now - last, 100);
@@ -390,7 +436,7 @@ StickWalk().then(game => {
     ctx.putImageData(image, 0, 0);
     if (drawn) game._web_frame_time(Math.round((now - drawn) * 1000), Math.round((performance.now() - t) * 1000));
     drawn = now;
-    $('pad').classList.toggle('joining', !!game._net_screen_join());
+    bar();
   };
 
   if (document.fullscreenEnabled) {

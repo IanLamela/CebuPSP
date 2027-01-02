@@ -1,5 +1,15 @@
 # StickWalk version history
 
+## 2.4.0 - 2027-01-02 (browser only)
+
+- Computer controls: W-A-S-D or arrows, Space to jump, Shift to run, Enter to
+  select, and Esc to pause or go back
+- Every menu can be clicked with the mouse or tapped
+- Pause menu with Resume, Save walk and Main menu
+- Buttons under the game for pause, mod menu, auto-walk and music
+- Phones get Walk, Run and Jump buttons in place of the PSP ones
+- A walk starts standing still. F turns auto-walk on
+
 ## 2.3.0 - 2027-01-02 (browser only)
 
 - Multiplayer: 2 to 4 players walk down Colon Street together in a private game.

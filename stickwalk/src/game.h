@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "2.3.0"
+#define GAME_VERSION "2.4.0"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
@@ -43,6 +43,15 @@ int game_save(const void **data, int *file, int quitting);
 int game_save_listing(char title[64], char detail[128]);
 void game_save_done(int ok, int listed);
 void game_draw(uint16_t *fb);      /* STRIDE * VIEW_H pixels, GU 5650 */
+
+#ifdef WEB /* keys and clicks */
+enum { IN_MENU, IN_MODS, IN_PAUSE, IN_GAME };
+int web_context(void);
+int web_state(void);
+void web_set_touch(int on);
+int web_hover(int x, int y);
+int web_click(int x, int y, int reach);
+#endif
 
 #ifdef WEB /* playing with friends; see the end of game.c */
 enum { WEB_NOTHING, WEB_HOST, WEB_JOIN, WEB_LEAVE };
