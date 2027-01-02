@@ -80,6 +80,14 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 - **FRAME** is the average time each frame is shown, **WORK** the part spent
   working, and **STUTTERS** counts missed frames since the graph was turned on.
 
+## Browser version
+
+`web/index.html` is the same game for a web browser, in one file. Play with a
+keyboard, a gamepad or the buttons on a phone screen. The keys are listed under
+the game. Saves stay in that browser and are separate from the PSP's.
+
+To build it, install [Emscripten](https://emscripten.org) and run `web/build.sh`.
+
 ## Build
 
 Install the [PSPDEV toolchain](https://github.com/pspdev/pspdev), then run `make`.

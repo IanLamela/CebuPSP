@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StickWalk Colon Street</title>
+<meta name="claude:search" content="StickWalk, a pixel-art walking game set on an endless Colon Street in Cebu City. Play it with a keyboard, a gamepad or on-screen buttons: walk, run, jump, choose one of six characters, change the weather and save the walk. The game screen sits under the striped awning of a street shop. Also called a side-scroller, endless walker or PSP homebrew game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700&family=Pixelify+Sans:wght@700&display=swap">
+<style>
+:root{--ink:#1b1b24;--pave:#d2c8b4;--seam:#b9ae98;--green:#1f7a45;--orange:#f08a30;--ochre:#f0c04c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:var(--pave);color:var(--ink);font:500 16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+.street{background:linear-gradient(#4aa3e8,#c4ecf5);padding:20px 16px 0;display:grid;justify-items:center}
+.shop{width:min(100%,960px,calc((100dvh - 350px)*1.765));min-width:min(100%,300px);background:#eadfc0;border:solid #b2a992;border-width:6px 6px 0;box-shadow:14px 0 0 #a9c0d0}
+.sign{background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px}
+h1{font:700 clamp(28px,6vw,42px)/1.05 "Pixelify Sans",monospace;margin:0}
+.awning{height:26px;background:repeating-linear-gradient(90deg,var(--orange) 0 24px,#fff 24px 48px);-webkit-mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat;mask:radial-gradient(circle at 12px 14px,#000 12px,#0000 12.5px) 0 0/24px 100%,linear-gradient(#000 0 0) 0 0/100% 14px no-repeat}
+.screen{margin:6px 10px 0;background:#14161f;padding:6px}
+canvas{display:block;width:100%;aspect-ratio:240/136;image-rendering:pixelated;touch-action:none}
+.screen:fullscreen{margin:0;padding:0;display:grid;place-items:center;background:#000}
+.screen:fullscreen canvas{width:min(100vw,calc(100vh*240/136))}
+.kerb{height:12px;flex:none;background:repeating-linear-gradient(90deg,var(--ochre) 0 32px,#2c2c34 32px 64px)}
+.pave{flex:1;padding:16px;background:repeating-linear-gradient(#0000 0 62px,var(--seam) 62px 64px)}
+button{font:700 16px/1 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:6px;min-width:44px;min-height:44px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+.held{background:var(--ochre)}
+.sign button{border-color:#fff;background:#0000;color:#fff;padding:0 14px}
+.keys{list-style:none;margin:0 auto;padding:14px 18px;max-width:960px;background:#f6f4ec;border:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 20px}
+.keys li{display:flex;gap:8px;align-items:center}
+kbd{font:700 14px/1 Figtree,system-ui,sans-serif;background:var(--ink);color:#fff;border-radius:4px;padding:6px 8px;white-space:nowrap}
+.pad{display:none;max-width:560px;margin:0 auto;grid-template-columns:1fr 1fr;gap:12px 20px;align-items:center}
+.cross,.face{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,48px);gap:2px;justify-content:start}
+.face{justify-content:end}
+.cross button,.face button{min-height:0}
+.face button{border-radius:50%;font-size:20px}
+.u{grid-area:1/2}.l{grid-area:2/1}.r{grid-area:2/3}.d{grid-area:3/2}
+.row{grid-column:1/-1;display:flex;gap:8px}.row button{flex:1}
+p{max-width:960px;margin:12px auto 0;background:var(--pave);padding:4px 8px}
+@media(pointer:coarse){.pad{display:grid}.keys{display:none}.shop{width:min(100%,960px)}.street{padding:10px 8px 0}}
+@media(max-width:480px){.street{padding:10px 0 0}.shop{border-inline:0;box-shadow:none}.screen{margin-inline:0}}
+</style>
+</head>
+<body>
+<div class="street">
+  <main class="shop">
+    <div class="sign"><h1>StickWalk</h1><button id="full" type="button" hidden>Full screen</button></div>
+    <div class="awning"></div>
+    <div class="screen" id="screen"><canvas id="view" width="240" height="136" role="img" aria-label="The StickWalk game screen"></canvas></div>
+  </main>
+</div>
+<div class="kerb"></div>
+<div class="pave">
+  <ul class="keys">
+    <li><kbd>→</kbd> Walk forward</li>
+    <li><kbd>R</kbd> or <kbd>Shift</kbd> Run</li>
+    <li><kbd>X</kbd> or <kbd>Space</kbd> Jump, select</li>
+    <li><kbd>O</kbd> or <kbd>Esc</kbd> Auto-walk, back</li>
+    <li><kbd>Enter</kbd> Start, pause</li>
+    <li><kbd>S</kbd> Save, while paused</li>
+    <li><kbd>L</kbd> Mod menu: weather, speed</li>
+    <li><kbd>T</kbd> Music on, off</li>
+    <li><kbd>↑</kbd> <kbd>↓</kbd> Choose in menus</li>
+  </ul>
+  <div class="pad" id="pad">
+    <div class="row"><button type="button" data-k="mod">Mod menu</button><button type="button" data-k="start">Start</button><button type="button" data-k="run">Run</button></div>
+    <div class="cross"><button type="button" class="u" data-k="up" aria-label="Up">▲</button><button type="button" class="l" data-k="left" aria-label="Left">◀</button><button type="button" class="r" data-k="right" aria-label="Right">▶</button><button type="button" class="d" data-k="down" aria-label="Down">▼</button></div>
+    <div class="face"><button type="button" class="u" data-k="triangle" aria-label="Triangle: music">△</button><button type="button" class="l" data-k="square" aria-label="Square: save while paused">□</button><button type="button" class="r" data-k="circle" aria-label="Circle: auto-walk, back">○</button><button type="button" class="d" data-k="cross" aria-label="Cross: jump, select">✕</button></div>
+  </div>
+  <p id="note">Your walk is saved in this browser only. To save, pause, then press S or the □ button.</p>
+</div>
+<!--GAME-->
+<script>
+StickWalk().then(game => {
+  const $ = id => document.getElementById(id);
+  const STEP = 1000 / 59.94;
+  const PRESS = { cross: 1, circle: 2, square: 4, triangle: 8, start: 16 };
+  const KEYS = { ArrowRight: 'right', ArrowLeft: 'left', ArrowUp: 'up', ArrowDown: 'down',
+    KeyR: 'run', ShiftLeft: 'run', ShiftRight: 'run', KeyX: 'cross', Space: 'cross',
+    KeyO: 'circle', Escape: 'circle', Enter: 'start', KeyS: 'square', KeyT: 'triangle', KeyL: 'mod' };
+
+  /* ---- input: what is held, by whom, and what was pressed since last step */
+  const held = {};
+  let pressed = 0;
+  const down = (k, who) => {
+    if (!held[k]) held[k] = new Set();
+    if (!held[k].size) pressed |= PRESS[k] || 0;
+    held[k].add(who);
+    wake();
+  };
+  const up = (k, who) => held[k] && held[k].delete(who);
+  const on = k => !!(held[k] && held[k].size);
+  const release = () => { for (const k in held) held[k].clear(); };
+
+  addEventListener('keydown', e => {
+    const k = KEYS[e.code];
+    if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest('button') && (e.code === 'Enter' || e.code === 'Space')) return;
+    e.preventDefault();
+    if (!e.repeat) down(k, e.code);
+  });
+  addEventListener('keyup', e => KEYS[e.code] && up(KEYS[e.code], e.code));
+  addEventListener('blur', release);
+
+  /* Fingers may slide from one button to the next. */
+  const fingers = new Map();
+  const touch = (id, b) => {
+    const was = fingers.get(id);
+    if (was === b) return;
+    if (was) { up(was.dataset.k, id); was.classList.remove('held'); }
+    if (b) { down(b.dataset.k, id); b.classList.add('held'); fingers.set(id, b); }
+    else if (was) fingers.set(id, null);
+  };
+  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('#pad button'); };
+  $('pad').addEventListener('pointerdown', e => {
+    if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+    e.preventDefault();
+    touch('p' + e.pointerId, under(e));
+  });
+  addEventListener('pointermove', e => fingers.has('p' + e.pointerId) && touch('p' + e.pointerId, under(e)));
+  for (const n of ['pointerup', 'pointercancel'])
+    addEventListener(n, e => { touch('p' + e.pointerId, null); fingers.delete('p' + e.pointerId); wake(); });
+  $('pad').addEventListener('contextmenu', e => e.preventDefault());
+
+  /* Standard gamepad layout: 0 cross, 1 circle, 2 square, 3 triangle. */
+  const PAD = { 0: 'cross', 1: 'circle', 2: 'square', 3: 'triangle', 4: 'mod', 5: 'run', 9: 'start',
+    12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+  const gamepad = () => {
+    let list = [];
+    try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return; }
+    const p = [...list].find(g => g && g.mapping === 'standard'), now = {};
+    if (p) {
+      for (const i in PAD) if (p.buttons[i] && p.buttons[i].pressed) now[PAD[i]] = 1;
+      if (p.axes[0] > .4) now.right = 1;
+      if (p.axes[0] < -.4) now.left = 1;
+      if (p.axes[1] > .4) now.down = 1;
+      if (p.axes[1] < -.4) now.up = 1;
+    }
+    for (const k of new Set(Object.values(PAD)))
+      if (now[k]) { if (!held[k] || !held[k].has('pad')) down(k, 'pad'); } else up(k, 'pad');
+  };
+
+  /* ---- saves: two that take turns, like on the PSP */
+  const slot = i => 'stickwalk-save-' + i;
+  const load = () => {
+    for (const i of [0, 1]) try {
+      const s = atob(localStorage.getItem(slot(i)) || ''), at = game._web_load_buffer();
+      if (!s || s.length > 256) continue;
+      for (let j = 0; j < s.length; j++) game.HEAPU8[at + j] = s.charCodeAt(j);
+      game._web_load(s.length);
+    } catch (e) { /* storage blocked or damaged: start afresh */ }
+  };
+  const save = () => {
+    const n = game._web_save();
+    if (!n) return;
+    let ok = 1;
+    try {
+      const at = game._web_save_data();
+      localStorage.setItem(slot(game._web_save_slot()), btoa(String.fromCharCode(...game.HEAPU8.subarray(at, at + n))));
+    } catch (e) {
+      ok = 0;
+      $('note').textContent = 'This browser is not letting the game save. Private windows often block it.';
+    }
+    game._web_save_done(ok);
+  };
+
+  /* ---- sound: short pieces queued just ahead of the speaker */
+  const RATE = 44100, PIECE = 1024;
+  let sound = null, next = 0;
+  const wake = () => { /* browsers allow sound only after a key or a tap */
+    try {
+      if (!sound) {
+        const A = window.AudioContext || window.webkitAudioContext;
+        if (!A) return;
+        sound = new A({ sampleRate: RATE });
+      }
+      if (sound.state !== 'running' && !document.hidden) sound.resume().catch(() => {});
+    } catch (e) { sound = null; }
+  };
+  const fill = () => {
+    if (!sound || sound.state !== 'running') return;
+    if (next < sound.currentTime) next = sound.currentTime + .03;
+    while (next < sound.currentTime + .12) {
+      const at = game._web_sound(PIECE) >> 1, b = sound.createBuffer(2, PIECE, RATE);
+      for (let ch = 0; ch < 2; ch++) {
+        const out = b.getChannelData(ch);
+        for (let i = 0; i < PIECE; i++) out[i] = game.HEAP16[at + i * 2 + ch] / 32768;
+      }
+      const s = sound.createBufferSource();
+      s.buffer = b;
+      s.connect(sound.destination);
+      s.start(next);
+      next += PIECE / RATE;
+    }
+  };
+  addEventListener('pointerdown', wake);
+  document.addEventListener('visibilitychange', () => {
+    release();
+    if (document.hidden) { if (sound) sound.suspend().catch(() => {}); } else if (sound) wake();
+  });
+
+  /* ---- the game loop: always 60 steps a second, whatever the screen does */
+  const ctx = $('view').getContext('2d'), image = ctx.createImageData(240, 136);
+  const step = () => {
+    game._web_step(on('right') - on('left'), on('down') - on('up'), +on('run'), +on('mod'), pressed);
+    pressed = 0;
+    save();
+  };
+  let last = 0, owed = 0, drawn = 0;
+  const frame = now => {
+    requestAnimationFrame(frame);
+    let dt = Math.min(now - last, 100);
+    last = now;
+    if (Math.abs(dt - STEP) < 2) dt = STEP; /* a 60 Hz screen: one step each */
+    owed += dt;
+    gamepad();
+    fill();
+    const each = 60 / game._web_fps();
+    if (owed < STEP * each - .01) return;
+    const t = performance.now();
+    while (owed >= STEP * each - .01) {
+      for (let i = 0; i < each; i++) step();
+      owed -= STEP * each;
+    }
+    const at = game._web_draw();
+    image.data.set(game.HEAPU8.subarray(at, at + image.data.length));
+    ctx.putImageData(image, 0, 0);
+    if (drawn) game._web_frame_time(Math.round((now - drawn) * 1000), Math.round((performance.now() - t) * 1000));
+    drawn = now;
+  };
+
+  if (document.fullscreenEnabled) {
+    $('full').hidden = false;
+    $('full').onclick = () => { $('screen').requestFullscreen().catch(() => { $('full').hidden = true; }); $('full').blur(); };
+  }
+  game._web_init();
+  load();
+  requestAnimationFrame(t => { last = t; frame(t); });
+});
+</script>
+</body>
+</html>
