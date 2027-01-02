@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifdef WEB
-#define GAME_VERSION "2.9.0"
+#define GAME_VERSION "3.0.0"
 #else
 #define GAME_VERSION "2.2.0" /* the PSP version is on hold */
 #endif
@@ -54,10 +54,11 @@ int web_click(int x, int y, int reach);
 #endif
 
 #ifdef WEB /* playing with friends; see the end of game.c */
-enum { WEB_NOTHING, WEB_HOST, WEB_JOIN, WEB_LEAVE };
+enum { WEB_NOTHING, WEB_HOST, WEB_JOIN, WEB_LEAVE, WEB_OPEN };
 int net_request(void);
 int net_code(void);
-int net_screen(void); /* 1 typing a code, 2 a name, 3 a name after one was taken */
+int net_screen(void); /* 1 typing a code, 2 a name, 3 a name after one was taken,
+                        * 4 the list of friends, 5 waiting after being removed */
 char *net_name_buffer(void);
 void net_named(int i);
 void net_info(int i, int ping, int mic);
@@ -68,6 +69,14 @@ void net_ready(int code, int slot);
 void net_failed(int notice);
 void net_go(double at);
 int net_playing(void);
+void net_enter(int slot, double at);
+void net_lead(int on);
+void net_join_code(int code);
+void net_pals_done(int roam);
+void net_pal(int i, int state); /* 0 stranger, 1 asked them, 2 friend, 3 they asked */
+void net_cooldown(int ms);
+void net_wait(int ms);
+void net_host(int i);
 double net_mine(int field);
 void net_friend(int i, int used, int who, double pos, double speed, double phase,
                 double height, double rise, double moving);

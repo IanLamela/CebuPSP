@@ -1,5 +1,19 @@
 # StickWalk version history
 
+## 3.0.0 - 2027-01-02 (browser only)
+
+- Open freeroam: up to 50 people on the same street, with no code. One player's
+  browser carries it, and the next one takes over when they leave. Newcomers start
+  at the average of where everyone is
+- Private games go on when the host leaves: the next player becomes the host, with
+  the same code
+- Friends: press Add next to someone in the lobby, and when they say yes you can see
+  each other online, and join
+- There is no separate single player any more: host a game and start it alone. The
+  mod menu, weather choices and saved walks went with it. Old saves are not deleted
+- A kicked player has to wait 3 minutes, with a countdown, before joining that game
+  again
+
 ## 2.9.0 - 2027-01-02 (browser only)
 
 - When a newer version is out, the main menu shows an Update now button. The game

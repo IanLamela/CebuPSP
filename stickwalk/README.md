@@ -86,15 +86,22 @@ Up and down choose a row, left and right change it, and Circle closes the menu.
 keyboard and mouse, a gamepad or the buttons on a phone screen. The keys are listed under
 the game. Saves stay in that browser and are separate from the PSP's.
 
-**Multiplayer** is for 2 to 4 players. The host chooses Multiplayer, Host a game,
-and sends the 3 digit code to friends. They choose Join a game and type it.
-Multiplayer asks everyone for a name and a character before that.
-Everyone has a name of their own, and can turn a microphone on and off for the whole
-game to hear. There are no mods in multiplayer.
-Friends can still join after the start. The game ends when the host leaves.
-[PeerJS](https://peerjs.com) and its free public service introduce the browsers
-to each other, and after that they connect directly. So players' browsers can see
-each other's internet address, and some strict networks block it.
+Every game is in **Multiplayer**. Choose a name and a character, and then:
+
+- **Host a game**: a private game for up to 4 players. Start it alone, or send the
+  3 digit code to friends, who choose Join a game. They can join after the start.
+- **Open freeroam**: everyone together, up to 50 people, without a code or voice chat.
+- **My friends**: people added in a lobby, whether they are online, and a button to
+  join them.
+
+In private games everyone can turn a microphone on and off. The host can kick players
+from the lobby, for 3 minutes. When the host leaves, the next player takes over.
+
+There is no game server. [PeerJS](https://peerjs.com) and its free public service
+introduce the browsers to each other, and after that they connect directly: to the
+host in a private game, and to the player who carries the street in the freeroam. So
+players' browsers can see each other's internet address, and some strict networks
+block it. With 50 people the carrier sends about 1.4 Mbit/s (measured on a computer).
 
 An open page compares itself with `web/version.txt`, which the build writes, and
 offers to update when that is newer.
