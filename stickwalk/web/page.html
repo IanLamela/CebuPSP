@@ -415,7 +415,12 @@ StickWalk().then(game => {
     const code = 100 + Math.floor(Math.random() * 900);
     const r = room = { hosting: true, seats: [null, null, null, null], list: [], me: 0, round: 0 };
     const peer = r.peer = new Peer(ROOM + code, PEER_OPTIONS);
-    const list = () => r.seats.map((f, i) => i === 0 ? { name: myName, id: peer.id, ping: 0, mic: voice.state === 'on' }
+    /* The host's own ping is the average to the friends who are here. */
+    const average = () => {
+      const known = r.seats.filter(f => f && f.ping >= 0).map(f => f.ping);
+      return known.length ? known.reduce((a, b) => a + b) / known.length : -1;
+    };
+    const list = () => r.seats.map((f, i) => i === 0 ? { name: myName, id: peer.id, ping: average(), mic: voice.state === 'on' }
       : f && { name: f.name, id: f.c.peer, ping: f.ping, mic: f.mic });
     const empty = i => { r.seats[i] = null; r.round = 0; if (room === r) show(i, null); };
     r.limit = setTimeout(() => room === r && fail(NO_SERVICE), 15000);

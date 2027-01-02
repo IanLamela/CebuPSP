@@ -1,5 +1,9 @@
 # StickWalk version history
 
+## 2.6.1 - 2027-01-02 (browser only)
+
+- The host has a ping in the lobby too: the average to the friends who joined
+
 ## 2.6.0 - 2027-01-02 (browser only)
 
 - Player names in multiplayer: up to 12 letters and numbers, remembered by the

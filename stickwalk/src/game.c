@@ -377,7 +377,7 @@ typedef struct {
     float speed, phase, height, rise, moving; /* moving: real pixels per frame */
     double pos;                               /* pixels */
     char name[NAME_MAX + 1];
-    int ping, mic;                            /* ms to the host, -1 unknown */
+    int ping, mic; /* ms to the host, or the host's average; -1 unknown */
 } Friend;
 
 static struct {
@@ -1550,6 +1550,7 @@ enum { O_CHEATS, O_RATE, O_SHOW, O_CONTROLS, O_BACK, NOPTIONS };
 
 static const struct { const char *name, *changes[7]; } versions[] = {
 #ifdef WEB
+    { "VERSION 2.6.1", { "THE HOST HAS A PING IN THE LOBBY TOO" } },
     { "VERSION 2.6.0", {
         "PLAYER NAMES AND VOICE CHAT",
         "PING AND SIGNAL BARS IN THE LOBBY",
@@ -1889,8 +1890,8 @@ static void draw_net_ui(int x, int y, int w, int h, int mid) {
             text(cx + 28, cy + 4, f->name, 1, slot_color(i));
             text(cx + 28, cy + 13, cast[who].name, 1, EDGE);
             if (f->mic) draw_mic(cx + 92, cy + 11);
-            if (i == 0) text(cx + 28, cy + 24, "HOST", 1, DIM);
-            else draw_ping(cx + 28, cy + 22, f->ping);
+            if (i == 0) text(cx + 68, cy + 13, "HOST", 1, GOLD);
+            draw_ping(cx + 28, cy + 22, f->ping);
             if (me) { /* change your own character */
                 arrow(cx + 72, cy + 20, -1);
                 arrow(cx + 87, cy + 20, 1);
